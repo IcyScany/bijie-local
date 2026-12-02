@@ -114,7 +114,7 @@
 	import { getToken, isAdmin } from '@/utils/auth.js'
 	import { resolveCloudFiles } from '@/utils/cloudFile.js'
 	import { PLACE_TYPES, getTypeLabel } from '@/utils/placeTypes.js'
-	import { compressImage, filterOversizeImages } from '@/utils/image.js'
+	import { compressImage, filterOversizeImages, cloudThumb } from '@/utils/image.js'
 
 	const spotsObj = uniCloud.importObject('spots', {
 		customUI: true
@@ -350,7 +350,8 @@
 	async function previewImages(index) {
 		const ids = form.value.images
 		const map = await resolveCloudFiles(ids)
-		const urls = ids.map(id => map[id] || id)
+		// 预览也走 OSS 缩放（限长边 1600），避免拉取原图
+		const urls = ids.map(id => cloudThumb(map[id] || id, 1600, 85))
 		uni.previewImage({
 			urls,
 			current: index

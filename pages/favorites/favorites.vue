@@ -24,7 +24,7 @@
 			:visible="detailVisible"
 			:spot="currentSpot"
 			:rating="currentRating"
-			:images="currentImages"
+			:images="currentThumbs"
 			:comments="comments"
 			:comments-loading="commentsLoading"
 			:has-coord="hasCoord"
@@ -78,6 +78,7 @@
 		commentsLoading,
 		commentAvatarMap,
 		currentImages,
+		currentThumbs,
 		hasCoord,
 		currentRating,
 		markers,

@@ -116,10 +116,37 @@ async function attachRating(list) {
 	})
 }
 
+// 云存储链接去掉签名，得到永久稳定的公共地址（支付宝云文件为公共可读）
+// 稳定地址可最大化 CDN 边缘缓存与微信端图片缓存命中率，且不随时间过期
+function toStableUrl(url) {
+	if (!url || typeof url !== 'string') return url
+	if (/[?&](expire_at|er_sign)=/i.test(url)) {
+		return url.split('?')[0]
+	}
+	return url
+}
+
+// 拼接阿里云 OSS 图片处理参数（缩放 + 质量 + webp），按需下发小图以大幅降低流量
+// 支付宝云云存储底层为阿里云 OSS，支持 x-oss-process；非 http 链接原样返回
+function thumbUrl(url, width, quality) {
+	if (!url || typeof url !== 'string' || url.indexOf('http') !== 0) return url
+	if (url.indexOf('x-oss-process=') !== -1) return url
+	const sep = url.indexOf('?') === -1 ? '?' : '&'
+	return url + sep + 'x-oss-process=image/resize,w_' + width +
+		'/quality,q_' + (quality || 80) + '/format,webp'
+}
+
+// 列表 / 详情缩略图目标宽度（px）
+const LIST_THUMB_WIDTH = 400
+const DETAIL_THUMB_WIDTH = 800
+// 大图预览目标宽度（px）与质量：限制预览/保存的体积，避免拉取原图
+const PREVIEW_WIDTH = 1600
+const PREVIEW_QUALITY = 85
+
 // fileID -> { url, expire } 的实例级缓存，减少 getTempFileURL 调用并保持链接稳定
-// 说明：TTL 必须明显小于临时链接有效期；缓存失效只影响性能，不影响正确性
+// 链接已去除签名（永久稳定），TTL 可较长，仅用于减少重复解析
 const imageUrlCache = new Map()
-const IMAGE_URL_TTL = 30 * 60 * 1000
+const IMAGE_URL_TTL = 12 * 60 * 60 * 1000
 const IMAGE_URL_CACHE_MAX = 5000
 
 // 批量解析 fileID -> 临时链接：命中缓存直接用，只请求未命中的部分
@@ -142,9 +169,10 @@ async function resolveImageUrls(ids) {
 			})
 			;(res.fileList || []).forEach(f => {
 				if (f && f.fileID && f.tempFileURL) {
-					result[f.fileID] = f.tempFileURL
+					const stable = toStableUrl(f.tempFileURL)
+					result[f.fileID] = stable
 					imageUrlCache.set(f.fileID, {
-						url: f.tempFileURL,
+						url: stable,
 						expire: now + IMAGE_URL_TTL
 					})
 				}
@@ -163,9 +191,10 @@ async function resolveImageUrls(ids) {
 	return result
 }
 
-// 批量把地点图片 fileID 解析为可访问的临时链接（带缓存）
-// onlyFirst 为 true 时只解析每处地点的首图（写入 spot.thumb），用于列表，降低解析量
-// onlyFirst 为 false 时解析全部图片（写入 spot.image_urls，同时给出 thumb），用于详情
+// 批量把地点图片 fileID 解析为可访问链接（带缓存）
+// onlyFirst 为 true 时只下发每处地点的首图缩略图（写入 spot.thumb），用于列表
+// onlyFirst 为 false 时下发全部：image_urls 为大图预览图（OSS 限长边）、thumb_urls 为缩略图（供宫格），并给出首图 thumb
+// 全部走 OSS 图片处理（resize + webp），体积远小于原图
 // 客户端 uniCloud.getTempFileURL 在部分真机上不可靠，统一改由云端解析后下发给前端
 async function attachImageUrls(list, onlyFirst) {
 	if (!list || !list.length) return
@@ -181,11 +210,15 @@ async function attachImageUrls(list, onlyFirst) {
 	list.forEach(spot => {
 		const images = Array.isArray(spot.images) ? spot.images : []
 		const first = images[0]
-		spot.thumb = first ? (map[first] || '') : ''
+		// 列表：仅下发首图缩略图
+		spot.thumb = first ? thumbUrl(map[first], LIST_THUMB_WIDTH) : ''
 		if (onlyFirst) {
 			delete spot.image_urls
+			delete spot.thumb_urls
 		} else {
-			spot.image_urls = images.map(id => map[id]).filter(u => !!u)
+			// 预览图也走 OSS 缩放（限长边 PREVIEW_WIDTH），避免预览/保存拉取原图
+			spot.image_urls = images.map(id => thumbUrl(map[id], PREVIEW_WIDTH, PREVIEW_QUALITY)).filter(u => !!u)
+			spot.thumb_urls = images.map(id => thumbUrl(map[id], DETAIL_THUMB_WIDTH)).filter(u => !!u)
 		}
 	})
 }

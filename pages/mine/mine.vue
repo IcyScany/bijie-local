@@ -6,7 +6,18 @@
 
 			<view class="user-info">
 				<text class="nickname">{{ user.nickname || '未设置昵称' }}</text>
-				<text class="role">{{ user.isSuperAdmin ? '超级管理员' : (user.isAdmin ? '管理员' : '普通用户') }}</text>
+				<view class="role-row">
+					<text class="role">{{ user.isSuperAdmin ? '超级管理员' : (user.isAdmin ? '管理员' : '普通用户') }}</text>
+					<app-icon
+						icon="errorOutline"
+						size="lg"
+						color="inherit"
+						clickable
+						class="role-help"
+						:custom-style="{ marginLeft: '10rpx', filter: 'brightness(0) invert(1)', opacity: 0.9 }"
+						@click="openContact"
+					/>
+				</view>
 			</view>
 
 			<view class="edit-btn" @click="openProfile">编辑资料</view>
@@ -84,6 +95,17 @@
 			</view>
 		</view>
 
+		<!-- 联系管理员 -->
+		<view v-if="showContact" class="mask" @click="closeContact">
+			<view class="contact-card" @click.stop>
+				<text class="contact-title">联系管理员，共创地图</text>
+				<text class="contact-desc">点击下方按钮，直接与管理员微信对话</text>
+				<button class="contact-btn contact-btn-primary" open-type="contact" @click="closeContact">联系管理员</button>
+				<view class="contact-copy" @click="copyWechat">也可复制微信号：{{ adminWechat }}</view>
+				<view class="contact-close" @click="closeContact">关闭</view>
+			</view>
+		</view>
+
 		<view v-if="showProfile" class="mask">
 			<view class="profile-card">
 				<text class="profile-title">完善你的资料</text>
@@ -118,7 +140,8 @@
 	import { ensureLogin, getUserInfo, getToken, isAdmin } from '@/utils/auth.js'
 	import { requestReviewSubscribe } from '@/utils/subscribe.js'
 	import { resolveCloudFile } from '@/utils/cloudFile.js'
-	import { compressImage, getFileSize, MAX_IMAGE_SIZE } from '@/utils/image.js'
+	import { compressImage, getFileSize, MAX_IMAGE_SIZE, cloudThumb } from '@/utils/image.js'
+	import AppIcon from '@/components/AppIcon.vue'
 
 	const instance = getCurrentInstance()
 
@@ -245,7 +268,7 @@
 		avatarDisplay.value = ''
 		if (!user.value.avatar) return
 		const url = await resolveCloudFile(user.value.avatar)
-		avatarDisplay.value = url || ''
+		avatarDisplay.value = cloudThumb(url, 200) || ''
 	}
 
 	// 取昵称首字作为头像占位
@@ -425,6 +448,32 @@
 			url: '/pages/contributions/contributions'
 		})
 	}
+
+	// 联系管理员：弹窗主按钮走微信客服会话（open-type=contact），点一下直接进对话；
+	// adminWechat 仅作兜底复制，请替换为你（管理员）的真实微信号
+	const adminWechat = 'scy_o_o'
+
+	const showContact = ref(false)
+
+	function openContact() {
+		showContact.value = true
+	}
+
+	function closeContact() {
+		showContact.value = false
+	}
+
+	function copyWechat() {
+		uni.setClipboardData({
+			data: adminWechat,
+			success: () => {
+				uni.showToast({
+					title: '微信号已复制',
+					icon: 'none'
+				})
+			}
+		})
+	}
 </script>
 
 <style lang="scss">
@@ -479,8 +528,13 @@
 		white-space: nowrap;
 	}
 
-	.role {
+	.role-row {
 		margin-top: 10rpx;
+		display: flex;
+		align-items: center;
+	}
+
+	.role {
 		font-size: $fs-sm;
 		color: rgba(255, 255, 255, 0.9);
 	}
@@ -726,6 +780,74 @@
 		color: $text-secondary;
 		text-align: center;
 		line-height: 1.5;
+	}
+
+	.contact-card {
+		width: 600rpx;
+		background-color: $bg-card;
+		border-radius: $radius-xl;
+		padding: 48rpx 40rpx 36rpx;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		box-sizing: border-box;
+		box-shadow: $shadow-float;
+		animation: fadeIn 0.3s ease;
+	}
+
+	.contact-title {
+		font-size: 36rpx;
+		font-weight: 700;
+		color: $text-main;
+		text-align: center;
+	}
+
+	.contact-desc {
+		margin-top: 12rpx;
+		font-size: $fs-sm;
+		color: $text-secondary;
+		text-align: center;
+		line-height: 1.5;
+	}
+
+	.contact-btn {
+		margin-top: 36rpx;
+		width: 100%;
+		height: 84rpx;
+		line-height: 84rpx;
+		padding: 0;
+		border-radius: $radius-pill;
+		font-size: $fs-md;
+		font-weight: 500;
+		text-align: center;
+		transition: opacity $duration-fast ease;
+	}
+
+	.contact-btn::after {
+		border: none;
+	}
+
+	.contact-btn:active {
+		opacity: 0.85;
+	}
+
+	.contact-btn-primary {
+		background-color: $brand;
+		color: #FFFFFF;
+	}
+
+	.contact-copy {
+		margin-top: 24rpx;
+		font-size: $fs-xs;
+		color: $text-secondary;
+		text-decoration: underline;
+	}
+
+	.contact-close {
+		margin-top: 16rpx;
+		padding: 8rpx 24rpx;
+		font-size: $fs-sm;
+		color: $text-secondary;
 	}
 
 	.avatar-btn {

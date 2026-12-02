@@ -52,6 +52,7 @@
     ├── DATABASE.md             # 数据库设计
     ├── API.md                  # 接口文档
     ├── FEATURES.md             # 功能说明
+    ├── IMAGE_PIPELINE.md       # 图片处理与 CDN 流量优化
     └── TODO.md                 # 任务清单
 ```
 
@@ -121,6 +122,7 @@ npm run build:mp-weixin
 - **[数据库设计](./DATABASE.md)**：完整的数据表结构与字段说明
 - **[接口文档](./API.md)**：云对象与云函数的 API 接口定义
 - **[功能说明](./FEATURES.md)**：详细的功能模块说明与流程
+- **[图片处理与 CDN 优化](./IMAGE_PIPELINE.md)**：上传/压缩/加载/缓存链路与流量优化
 - **[任务清单](./TODO.md)**：开发任务与优化记录
 
 ## 云开发配置
@@ -172,7 +174,7 @@ A: 首个登录用户自动成为管理员。之后可在管理后台维护白�
 A: 修改 `pages/map/map.vue` 中的坐标配置或 `uniCloud-alipay/cloudfunctions/common/app-config/index.js`。
 
 **Q: 图片上传大小限制？**
-A: 前端自动压缩，云存储配额由 uniCloud 空间决定。
+A: 单张超过 6MB 会被跳过；上传仅做质量压缩（q80），展示时由云存储（OSS）按需缩放到 400/800/1600 并转 WebP，详见 [图片处理与 CDN 优化](./IMAGE_PIPELINE.md)。
 
 ## 许可证
 
@@ -180,4 +182,4 @@ A: 前端自动压缩，云存储配额由 uniCloud 空间决定。
 
 ---
 
-**文档最后更新**：2026-11-18
+**文档最后更新**：2026-12-02

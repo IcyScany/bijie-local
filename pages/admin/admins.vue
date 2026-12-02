@@ -61,6 +61,7 @@
 	import { onShow } from '@dcloudio/uni-app'
 	import { ensureLogin, getToken, isAuthError, relogin, isSuperAdmin, getOpenid, refreshAuthFlags } from '@/utils/auth.js'
 	import { resolveCloudFiles } from '@/utils/cloudFile.js'
+	import { cloudThumb } from '@/utils/image.js'
 
 	// 当前用户 openid（用于隐藏"取消自己的超管"按钮）
 	const myOpenid = getOpenid()
@@ -160,7 +161,7 @@
 			const resolved = await resolveCloudFiles(ids)
 			;(list || []).forEach(item => {
 				if (item.avatar && resolved[item.avatar]) {
-					map[item.openid] = resolved[item.avatar]
+					map[item.openid] = cloudThumb(resolved[item.avatar], 120)
 				}
 			})
 		}

@@ -123,7 +123,7 @@
 	import { ensureLogin, isSuperAdmin, getToken, isAuthError, relogin, refreshAuthFlags } from '@/utils/auth.js'
 	import { resolveCloudFiles } from '@/utils/cloudFile.js'
 	import { PLACE_TYPES, getTypeLabel, getTypeColor } from '@/utils/placeTypes.js'
-	import { compressImage, filterOversizeImages } from '@/utils/image.js'
+	import { compressImage, filterOversizeImages, cloudThumb } from '@/utils/image.js'
 	import AppSkeleton from '@/components/AppSkeleton.vue'
 
 	const spotsObj = uniCloud.importObject('spots', {
@@ -187,8 +187,11 @@
 		return id ? (imageMap.value[id] || '') : ''
 	}
 
-	// 优先使用服务端解析好的图片链接，回退到客户端解析结果
+	// 优先使用服务端解析好的缩略图链接（OSS 缩放），回退原图/客户端解析
 	function displayImages(item) {
+		if (item && Array.isArray(item.thumb_urls) && item.thumb_urls.length) {
+			return item.thumb_urls
+		}
 		if (item && Array.isArray(item.image_urls) && item.image_urls.length) {
 			return item.image_urls
 		}
@@ -199,7 +202,12 @@
 		const pending = (ids || []).filter(id => typeof id === 'string' && id && !imageMap.value[id])
 		if (!pending.length) return
 		const map = await resolveCloudFiles(pending)
-		imageMap.value = Object.assign({}, imageMap.value, map)
+		// 列表/编辑预览统一用小图，避免整张大图流量
+		const thumbs = {}
+		Object.keys(map).forEach(k => {
+			thumbs[k] = cloudThumb(map[k], 400)
+		})
+		imageMap.value = Object.assign({}, imageMap.value, thumbs)
 	}
 
 	onLoad(async () => {
@@ -292,7 +300,8 @@
 	async function previewImages(images, index) {
 		const ids = Array.isArray(images) ? images : []
 		const map = await resolveCloudFiles(ids)
-		const urls = ids.map(id => map[id] || id)
+		// 预览也走 OSS 缩放（限长边 1600），避免拉取原图
+		const urls = ids.map(id => cloudThumb(map[id] || id, 1600, 85))
 		uni.previewImage({
 			urls,
 			current: index

@@ -21,7 +21,7 @@
 		<AppSkeleton v-if="loading" :count="4" />
 		<view v-else-if="!list.length" class="empty">
 			<text class="empty-icon">💬</text>
-			<text class="empty-text">还没有评价，快来抢沙发</text>
+			<text class="empty-text">暂无评论</text>
 		</view>
 		<scroll-view v-else class="list" scroll-y>
 			<view
@@ -92,6 +92,7 @@
 	import { onLoad } from '@dcloudio/uni-app'
 	import { ensureLogin, getToken, isAuthError, relogin, isAdmin } from '@/utils/auth.js'
 	import { resolveCloudFiles } from '@/utils/cloudFile.js'
+	import { cloudThumb } from '@/utils/image.js'
 	import AppSkeleton from '@/components/AppSkeleton.vue'
 
 	const commentObj = uniCloud.importObject('spot-comments', {
@@ -160,7 +161,12 @@
 		})
 		if (!ids.length) return
 		const map = await resolveCloudFiles(ids)
-		avatarMap.value = Object.assign({}, avatarMap.value, map)
+		// 头像走 OSS 缩放到 120px，避免整张大图流量
+		const thumbs = {}
+		Object.keys(map).forEach(k => {
+			thumbs[k] = cloudThumb(map[k], 120)
+		})
+		avatarMap.value = Object.assign({}, avatarMap.value, thumbs)
 	}
 
 	async function loadComments() {

@@ -3,6 +3,16 @@
 // 单张图片大小上限：6MB
 export const MAX_IMAGE_SIZE = 6 * 1024 * 1024
 
+// 为云存储图片 URL 追加阿里云 OSS 处理参数（缩放 + 质量 + webp），按需下发小图以降低流量
+// 支付宝云云存储底层为阿里云 OSS，支持 x-oss-process；非 http 链接、已带参数或缺省时原样返回
+export function cloudThumb(url, width, quality) {
+	if (!url || typeof url !== 'string' || url.indexOf('http') !== 0) return url
+	if (url.indexOf('x-oss-process=') !== -1) return url
+	const sep = url.indexOf('?') === -1 ? '?' : '&'
+	return url + sep + 'x-oss-process=image/resize,w_' + width +
+		'/quality,q_' + (quality || 80) + '/format,webp'
+}
+
 // 图片压缩：优先使用 uni.compressImage（微信小程序支持），不可用或失败时回退原图
 export function compressImage(src, quality = 80) {
 	return new Promise((resolve) => {

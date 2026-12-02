@@ -23,6 +23,7 @@ export const ICONS = {
 	bookmarkStar: '/static/icons/bookmark_star.svg',
 	rateReview: '/static/icons/rate_review.svg',
 	delete: '/static/icons/delete.svg',
+	errorOutline: '/static/icons/error_outline.svg',
 	
 	// 分类图标
 	restaurant: '/static/icons/restaurant.svg',

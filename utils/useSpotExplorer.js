@@ -1,5 +1,6 @@
 import { ref, computed } from 'vue'
 import { resolveCloudFiles } from '@/utils/cloudFile.js'
+import { cloudThumb } from '@/utils/image.js'
 import { getTypeIcon } from '@/utils/placeTypes.js'
 
 const DEFAULT_CENTER = {
@@ -45,6 +46,15 @@ export function useSpotExplorer(options = {}) {
 		}
 		const imgs = Array.isArray(spot && spot.images) ? spot.images : []
 		return imgs.map(id => imageMap.value[id] || '').filter(url => !!url)
+	})
+
+	// 详情宫格用缩略图（云端下发的 thumb_urls，OSS 缩放，体积小）；无则回退原图
+	const currentThumbs = computed(() => {
+		const spot = currentSpot.value
+		if (spot && Array.isArray(spot.thumb_urls) && spot.thumb_urls.length) {
+			return spot.thumb_urls.slice()
+		}
+		return currentImages.value
 	})
 
 	const hasCoord = computed(() => {
@@ -130,7 +140,12 @@ export function useSpotExplorer(options = {}) {
 		})
 		if (!ids.length) return
 		const map = await resolveCloudFiles(ids)
-		commentAvatarMap.value = Object.assign({}, commentAvatarMap.value, map)
+		// 头像体积小即可，走 OSS 缩放到 120px，避免整张大图流量
+		const thumbs = {}
+		Object.keys(map).forEach(k => {
+			thumbs[k] = cloudThumb(map[k], 120)
+		})
+		commentAvatarMap.value = Object.assign({}, commentAvatarMap.value, thumbs)
 	}
 
 	// 拉取当前地点的评价
@@ -218,9 +233,11 @@ export function useSpotExplorer(options = {}) {
 			const data = res && res.data
 			if (!data || !Array.isArray(data.image_urls)) return
 			spot.image_urls = data.image_urls
+			spot.thumb_urls = Array.isArray(data.thumb_urls) ? data.thumb_urls : []
 			if (currentSpot.value && currentSpot.value._id === id) {
 				currentSpot.value = Object.assign({}, currentSpot.value, {
-					image_urls: data.image_urls
+					image_urls: data.image_urls,
+					thumb_urls: spot.thumb_urls
 				})
 			}
 		} catch (e) {}
@@ -293,6 +310,7 @@ export function useSpotExplorer(options = {}) {
 		commentsLoading,
 		commentAvatarMap,
 		currentImages,
+		currentThumbs,
 		hasCoord,
 		currentRating,
 		isFavorite,

@@ -60,6 +60,7 @@
 							class="spot-image-thumb spot-image-single"
 							:src="images[0]"
 							mode="aspectFill"
+							lazy-load
 							@click="emit('preview', 0)"
 						></image>
 						<view v-else-if="images.length === 2" class="spot-images-two">
@@ -69,6 +70,7 @@
 								class="spot-image-thumb spot-image-half"
 								:src="img"
 								mode="aspectFill"
+								lazy-load
 								@click="emit('preview', i)"
 							></image>
 						</view>
@@ -79,6 +81,7 @@
 								class="spot-image-thumb"
 								:src="img"
 								mode="aspectFill"
+								lazy-load
 								@click="emit('preview', i)"
 							></image>
 						</scroll-view>
@@ -123,7 +126,7 @@
 						<view v-if="activeTab === 'reviews'">
 							<!-- 无评价提示 -->
 							<view v-if="!commentsLoading && !comments.length" style="text-align: center; padding: 40rpx 0;">
-								<text class="gm-text-secondary" style="display: block; margin-bottom: 20rpx;">还没有评价，来抢沙发</text>
+								<text class="gm-text-secondary" style="display: block; margin-bottom: 20rpx;">暂无评论</text>
 								<button v-if="canManage" class="gm-btn gm-btn-outlined" style="width: 100%; height: 72rpx; line-height: 72rpx; font-size: 26rpx; border: 2rpx solid #1A73E8; color: #1A73E8; background-color: transparent;" @click="openComposer">写评价</button>
 							</view>
 

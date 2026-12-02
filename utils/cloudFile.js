@@ -4,7 +4,18 @@
 // 这里做批量转换 + 内存缓存，避免重复请求。
 
 const urlCache = {}
-const CACHE_TTL = 50 * 60 * 1000
+// 链接已去除签名（永久稳定），可长缓存；仅用于减少重复解析
+const CACHE_TTL = 12 * 60 * 60 * 1000
+
+// 云存储链接去掉签名，得到永久稳定的公共地址（支付宝云文件公共可读），
+// 稳定地址可最大化微信端图片缓存命中率
+function toStableUrl(url) {
+	if (!url || typeof url !== 'string') return url
+	if (/[?&](expire_at|er_sign)=/i.test(url)) {
+		return url.split('?')[0]
+	}
+	return url
+}
 // 解析失败的负缓存：短时间内不再重复请求同一 fileID（如域名未配置、文件不存在）
 const failCache = {}
 const FAIL_TTL = 5 * 60 * 1000
@@ -41,9 +52,10 @@ export async function resolveCloudFiles(fileIDs) {
 			const fileList = (res && res.fileList) || []
 			fileList.forEach(item => {
 				if (item && item.tempFileURL) {
-					result[item.fileID] = item.tempFileURL
+					const stable = toStableUrl(item.tempFileURL)
+					result[item.fileID] = stable
 					urlCache[item.fileID] = {
-						url: item.tempFileURL,
+						url: stable,
 						expire: now + CACHE_TTL
 					}
 				} else {

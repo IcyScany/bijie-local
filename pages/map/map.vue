@@ -46,7 +46,7 @@
 			:visible="detailVisible"
 			:spot="currentSpot"
 			:rating="currentRating"
-			:images="currentImages"
+			:images="currentThumbs"
 			:comments="comments"
 			:comments-loading="commentsLoading"
 			:has-coord="hasCoord"
@@ -128,7 +128,7 @@
 	const favoriteIds = ref([])
 
 	const spots = ref([])
-	const pageSize = 50
+	const pageSize = 15
 	const page = ref(1)
 	const hasMore = ref(true)
 	const SPOTS_CACHE_KEY = 'spots_cache'
@@ -149,6 +149,7 @@
 		commentsLoading,
 		commentAvatarMap,
 		currentImages,
+		currentThumbs,
 		hasCoord,
 		currentRating,
 		isFavorite,

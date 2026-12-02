@@ -123,8 +123,10 @@
 			if (detailItem.value !== item) return
 			const spot = (res && res.data) || null
 			detailSpot.value = spot
-			// 优先使用服务端解析好的图片链接，回退到客户端解析
-			if (spot && Array.isArray(spot.image_urls) && spot.image_urls.length) {
+			// 优先使用服务端解析好的缩略图链接（OSS 缩放），回退原图/客户端解析
+			if (spot && Array.isArray(spot.thumb_urls) && spot.thumb_urls.length) {
+				detailImages.value = spot.thumb_urls.slice()
+			} else if (spot && Array.isArray(spot.image_urls) && spot.image_urls.length) {
 				detailImages.value = spot.image_urls.slice()
 			} else {
 				const ids = (spot && Array.isArray(spot.images)) ? spot.images : []

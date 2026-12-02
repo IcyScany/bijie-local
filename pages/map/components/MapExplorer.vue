@@ -105,6 +105,7 @@
 								<image
 									:src="thumbUrl(spot) || '/static/img/default_spot.png'"
 									mode="aspectFill"
+									lazy-load
 									style="width: 120rpx; height: 120rpx; border-radius: 12rpx;"
 								></image>
 							</view>
@@ -123,7 +124,7 @@
 						<AppLoading v-if="loadingMore" compact text="加载中..." />
 						<view v-else-if="!hasMore" class="gm-list-end">
 							<view class="gm-list-end-line"></view>
-							<text class="gm-list-end-text">已经到底啦</text>
+							<text class="gm-list-end-text">共 {{ list.length }} 个地点</text>
 							<view class="gm-list-end-line"></view>
 						</view>
 					</view>
@@ -584,11 +585,12 @@
 	}
 
 	function thumbUrl(spot) {
-		if (spot && Array.isArray(spot.image_urls) && spot.image_urls.length) {
-			return spot.image_urls[0]
-		}
+		// 优先使用云端下发的缩略图（OSS 缩放，体积小、缓存稳定）
 		if (spot && spot.thumb) {
 			return spot.thumb
+		}
+		if (spot && Array.isArray(spot.image_urls) && spot.image_urls.length) {
+			return spot.image_urls[0]
 		}
 		const first = spot && Array.isArray(spot.images) ? spot.images[0] : ''
 		return first ? (props.imageMap[first] || '') : ''
