@@ -8,6 +8,12 @@
 			}
 		},
 		{
+			"path": "pages/discover/discover",
+			"style": {
+				"navigationBarTitleText": "去哪儿"
+			}
+		},
+		{
 			"path": "pages/admin/review",
 			"style": {
 				"navigationBarTitleText": "审核管理"
@@ -83,6 +89,12 @@
 				"text": "探索",
 				"iconPath": "static/tabbar/map.png",
 				"selectedIconPath": "static/tabbar/map-active.png"
+			},
+			{
+				"pagePath": "pages/discover/discover",
+				"text": "去哪儿",
+				"iconPath": "static/tabbar/discover.png",
+				"selectedIconPath": "static/tabbar/discover-active.png"
 			},
 			{
 				"pagePath": "pages/mine/mine",

@@ -426,7 +426,53 @@
 		}
 	}
 
+	// 直接按 id 打开地点详情：带 loading，不等待定位/列表加载
+	async function openSpotById(id) {
+		if (!id) return
+		uni.showLoading({
+			title: '加载中...',
+			mask: true
+		})
+		try {
+			let index = spots.value.findIndex(s => s._id === id)
+			if (index === -1) {
+				const res = await spotsObj.getDetail(id)
+				const spot = res && res.data
+				if (spot && spot._id && (!spot.status || spot.status === 'approved')) {
+					index = spots.value.findIndex(s => s._id === id)
+					if (index === -1) {
+						spots.value = spots.value.concat([spot])
+						index = spots.value.length - 1
+					}
+				}
+			}
+			if (index > -1) {
+				focusSpot(index, 'list')
+			} else {
+				uni.showToast({
+					title: '地点不存在或未通过审核',
+					icon: 'none'
+				})
+			}
+		} catch (e) {
+			uni.showToast({
+				title: '打开失败',
+				icon: 'none'
+			})
+		} finally {
+			uni.hideLoading()
+		}
+	}
+
 	onShow(() => {
+		// 从「去哪儿」跳转：直接打开指定地点详情（不等待定位/列表）
+		try {
+			const pendingSpotId = uni.getStorageSync('open_spot_id')
+			if (pendingSpotId) {
+				uni.removeStorageSync('open_spot_id')
+				openSpotById(String(pendingSpotId))
+			}
+		} catch (e) {}
 		try {
 			const info = uni.getWindowInfo ? uni.getWindowInfo() : uni.getSystemInfoSync()
 			pageHeight.value = info.windowHeight || 0
@@ -659,6 +705,11 @@
 			const res = await fetchSpots(1)
 			const list = res.list || []
 			spots.value = list
+			// 若详情正打开且该地点不在新列表中，补充进去，避免详情/标记错位
+			const openedSpot = currentSpot.value
+			if (openedSpot && openedSpot._id && detailVisible.value && !list.some(s => s._id === openedSpot._id)) {
+				spots.value = list.concat([openedSpot])
+			}
 			page.value = 1
 			hasMore.value = list.length < (res.total || 0)
 			resolveSpotImages(list)
