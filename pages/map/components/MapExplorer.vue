@@ -35,6 +35,11 @@
 				<view class="gm-list-header" :class="{ 'gm-list-header-bordered': !listAtTop }">
 					<text class="gm-list-title">{{ categoryLabel }}</text>
 					<view class="gm-list-sort">
+						<view class="gm-sort-creator-wrap" @click.stop>
+							<picker :range="creatorPickerOptions" range-key="name" @change="onCreatorChange">
+								<text class="gm-sort-item gm-sort-creator" :class="{ 'gm-sort-active': !!contributorName }">{{ creatorLabel }}</text>
+							</picker>
+						</view>
 						<text class="gm-sort-item" :class="{ 'gm-sort-active': sortBy === 'rating' }" @click.stop="toggleSort('rating')">评分</text>
 						<text class="gm-sort-item" :class="{ 'gm-sort-active': sortBy === 'distance' }" @click.stop="toggleSort('distance')">距离</text>
 					</view>
@@ -222,6 +227,16 @@
 			type: String,
 			default: 'default'
 		},
+		// 创建者筛选项（{ name, count }），首项由组件补「全部创建者」
+		creatorOptions: {
+			type: Array,
+			default: () => []
+		},
+		// 当前选中的创建者名称（空表示全部）
+		contributorName: {
+			type: String,
+			default: ''
+		},
 		userLocation: {
 			type: Object,
 			default: null
@@ -238,7 +253,21 @@
 		}
 	})
 
-	const emit = defineEmits(['select', 'loadmore', 'update:sortBy', 'mapTap', 'locate', 'retry'])
+	const emit = defineEmits(['select', 'loadmore', 'update:sortBy', 'update:contributor', 'mapTap', 'locate', 'retry'])
+
+	// 创建者筛选：选项（首项「全部创建者」）与当前标签
+	const creatorPickerOptions = computed(() => {
+		return [{ name: '全部创建者' }].concat(props.creatorOptions || [])
+	})
+	const creatorLabel = computed(() => {
+		return props.contributorName || '创建者'
+	})
+
+	function onCreatorChange(e) {
+		const idx = Number(e.detail.value)
+		const opt = creatorPickerOptions.value[idx]
+		emit('update:contributor', opt && opt.name !== '全部创建者' ? opt.name : '')
+	}
 
 	const instance = getCurrentInstance()
 
@@ -710,6 +739,17 @@
 		border-radius: 100rpx;
 		border: 1.5rpx solid #E8EAED;
 		background-color: #FFFFFF;
+	}
+
+	.gm-sort-creator-wrap {
+		display: inline-flex;
+	}
+
+	.gm-sort-creator {
+		max-width: 180rpx;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.gm-sort-active {

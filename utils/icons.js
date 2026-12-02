@@ -10,6 +10,7 @@ export const ICONS = {
 	call: '/static/icons/call.svg',
 	directions: '/static/icons/directions.svg',
 	nearMe: '/static/icons/near_me.svg',
+	share: '/static/icons/share.svg',
 	myLocation: '/static/icons/my_location.svg',
 	photoCamera: '/static/icons/photo_camera.svg',
 	addPhoto: '/static/icons/add_photo.svg',
@@ -20,6 +21,7 @@ export const ICONS = {
 	exploreNearby: '/static/icons/explore_nearby.svg',
 	cancel: '/static/icons/cancel.svg',
 	person: '/static/icons/person.svg',
+	personAdd: '/static/icons/person_add.svg',
 	bookmarkStar: '/static/icons/bookmark_star.svg',
 	rateReview: '/static/icons/rate_review.svg',
 	delete: '/static/icons/delete.svg',
@@ -81,7 +83,7 @@ export function getActionIcon(action) {
 	const actionMap = {
 		navigate: ICONS.directions,
 		call: ICONS.call,
-		share: ICONS.nearMe,
+		share: ICONS.share,
 		camera: ICONS.photoCamera
 	}
 	return actionMap[action] || ''

@@ -3,7 +3,7 @@
 const db = uniCloud.database()
 const dbCmd = db.command
 const collection = db.collection('spots')
-const { parseToken } = require('cloud-auth')
+const { parseToken, requireAdmin } = require('cloud-auth')
 const { TYPE_LIST, TYPE_LABELS, STATUS_LIST, SOURCE_LIST } = require('./constants')
 const { attachRating, attachImageUrls, distanceMeters } = require('./helpers')
 
@@ -13,6 +13,8 @@ async function getList(params = {}) {
 	const type = params.type
 	const status = params.status
 	const source = params.source
+	const contributor = String(params.contributor || '').trim()
+	const contributorName = String(params.contributorName || '').trim()
 	const sort = params.sort
 	const lat = Number(params.latitude)
 	const lng = Number(params.longitude)
@@ -33,6 +35,12 @@ async function getList(params = {}) {
 	}
 	if (source && SOURCE_LIST.includes(source)) {
 		conditions.push({ source })
+	}
+	if (contributor) {
+		conditions.push({ contributor_openid: contributor })
+	}
+	if (contributorName) {
+		conditions.push({ contributor_name: contributorName })
 	}
 	if (keyword) {
 		const reg = db.RegExp({
@@ -163,8 +171,60 @@ async function listMyContributions(token, options = {}) {
 	}
 }
 
+// 地点创建者列表（用于按创建者筛选），需管理员权限
+async function listContributors(token) {
+	await requireAdmin(token, {
+		message: '仅管理员可查看'
+	})
+	const $ = db.command.aggregate
+	const res = await db.collection('spots').aggregate()
+		.group({
+			_id: '$contributor_openid',
+			name: $.first('$contributor_name'),
+			count: $.sum(1)
+		})
+		.sort({
+			count: -1
+		})
+		.limit(300)
+		.end()
+	const list = (res.data || [])
+		.filter(item => item._id)
+		.map(item => ({
+			openid: item._id,
+			name: item.name || ('用户' + String(item._id).slice(-4)),
+			count: item.count || 0
+		}))
+	return {
+		list
+	}
+}
+
+// 创建者名称列表（公开，用于地图列表按创建者筛选；只返回名称，不暴露 openid）
+async function listContributorNames() {
+	const res = await collection
+		.where(dbCmd.or({ status: dbCmd.exists(false) }, { status: 'approved' }))
+		.field({ contributor_name: true })
+		.limit(1000)
+		.get()
+	const counter = {}
+	;(res.data || []).forEach(item => {
+		const name = String(item.contributor_name || '').trim()
+		if (!name) return
+		counter[name] = (counter[name] || 0) + 1
+	})
+	const list = Object.keys(counter)
+		.map(name => ({ name, count: counter[name] }))
+		.sort((a, b) => b.count - a.count)
+	return {
+		list
+	}
+}
+
 module.exports = {
 	getList,
 	getDetail,
-	listMyContributions
+	listMyContributions,
+	listContributors,
+	listContributorNames
 }

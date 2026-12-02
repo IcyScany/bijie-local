@@ -78,6 +78,23 @@
 			</view>
 		</view>
 
+		<!-- 关于 -->
+		<view class="contact-entry" @click="openAbout">
+			<view class="contact-entry-main">
+				<text class="contact-entry-title" style="font-weight: 400;">关于「毕节小摊边」</text>
+			</view>
+			<text class="menu-arrow">›</text>
+		</view>
+
+		<!-- 联系开发者（非超管）：参与共创 / 反馈建议 -->
+		<view v-if="!user.isSuperAdmin" class="contact-entry" @click="openContact">
+			<view class="contact-entry-main">
+				<text class="contact-entry-title">联系开发者</text>
+				<text class="contact-entry-desc">参与共创 | 反馈建议</text>
+			</view>
+			<text class="menu-arrow">›</text>
+		</view>
+
 		<!-- 我的收藏 -->
 		<view class="section-head">
 			<text class="section-title">我的收藏</text>
@@ -95,16 +112,19 @@
 			</view>
 		</view>
 
-		<!-- 联系管理员 -->
+		<!-- 联系开发者：联系开发者客服 / 添加微信 -->
 		<view v-if="showContact" class="mask" @click="closeContact">
 			<view class="contact-card" @click.stop>
-				<text class="contact-title">联系管理员，共创地图</text>
-				<text class="contact-desc">点击下方按钮，直接与管理员微信对话</text>
-				<button class="contact-btn contact-btn-primary" open-type="contact" @click="closeContact">联系管理员</button>
-				<view class="contact-copy" @click="copyWechat">也可复制微信号：{{ adminWechat }}</view>
+				<text class="contact-desc">参与共创 | 反馈BUG | 优化建议</text>
+				<button class="contact-btn contact-btn-primary" open-type="contact" @click="closeContact">联系开发者客服</button>
+				<view class="contact-wechat-toggle" @click="toggleQr">{{ showQr ? '收起二维码' : '添加开发者微信' }}</view>
+				<image v-if="showQr" class="contact-qr" :src="adminQr" mode="aspectFit" show-menu-by-longpress />
 				<view class="contact-close" @click="closeContact">关闭</view>
 			</view>
 		</view>
+
+		<!-- 关于「毕节小摊边」 -->
+		<place-guide-dialog :visible="showAbout" @close="closeAbout" />
 
 		<view v-if="showProfile" class="mask">
 			<view class="profile-card">
@@ -142,6 +162,7 @@
 	import { resolveCloudFile } from '@/utils/cloudFile.js'
 	import { compressImage, getFileSize, MAX_IMAGE_SIZE, cloudThumb } from '@/utils/image.js'
 	import AppIcon from '@/components/AppIcon.vue'
+	import PlaceGuideDialog from '@/components/PlaceGuideDialog.vue'
 
 	const instance = getCurrentInstance()
 
@@ -449,30 +470,34 @@
 		})
 	}
 
-	// 联系管理员：弹窗主按钮走微信客服会话（open-type=contact），点一下直接进对话；
-	// adminWechat 仅作兜底复制，请替换为你（管理员）的真实微信号
-	const adminWechat = 'scy_o_o'
+	// 联系开发者：弹窗提供「联系开发者」进入客服会话，或展开开发者微信二维码
+	const adminQr = '/static/img/scy_code.jpg'
 
 	const showContact = ref(false)
+	const showQr = ref(false)
+
+	const showAbout = ref(false)
+
+	function openAbout() {
+		showAbout.value = true
+	}
+
+	function closeAbout() {
+		showAbout.value = false
+	}
 
 	function openContact() {
 		showContact.value = true
+		showQr.value = false
 	}
 
 	function closeContact() {
 		showContact.value = false
+		showQr.value = false
 	}
 
-	function copyWechat() {
-		uni.setClipboardData({
-			data: adminWechat,
-			success: () => {
-				uni.showToast({
-					title: '微信号已复制',
-					icon: 'none'
-				})
-			}
-		})
+	function toggleQr() {
+		showQr.value = !showQr.value
 	}
 </script>
 
@@ -552,6 +577,42 @@
 			transform: scale(0.95);
 			opacity: 0.9;
 		}
+	}
+
+	/* 联系管理员入口卡片 */
+	.contact-entry {
+		display: flex;
+		align-items: center;
+		margin-top: $space-md;
+		padding: $space-md $space-lg;
+		background-color: $bg-card;
+		border-radius: $radius-lg;
+		box-shadow: $shadow-card;
+		transition: transform $duration-fast ease;
+
+		&:active {
+			transform: scale(0.99);
+		}
+	}
+
+	.contact-entry-main {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		min-width: 0;
+	}
+
+	.contact-entry-title {
+		font-size: 30rpx;
+		font-weight: 600;
+		color: $text-main;
+	}
+
+	.contact-entry-desc {
+		margin-left: 16rpx;
+		font-size: $fs-xs;
+		color: $text-secondary;
+		white-space: nowrap;
 	}
 
 	.stats {
@@ -786,7 +847,7 @@
 		width: 600rpx;
 		background-color: $bg-card;
 		border-radius: $radius-xl;
-		padding: 48rpx 40rpx 36rpx;
+		padding: 30rpx 30rpx 30rpx;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -810,8 +871,28 @@
 		line-height: 1.5;
 	}
 
+	.contact-wechat-toggle {
+		margin-top: 20rpx;
+		font-size: $fs-sm;
+		color: $brand;
+		text-decoration: underline;
+		transition: opacity $duration-fast ease;
+
+		&:active {
+			opacity: 0.7;
+		}
+	}
+
+	.contact-qr {
+		width: 360rpx;
+		height: 360rpx;
+		margin-top: 24rpx;
+		border-radius: 12rpx;
+		background-color: $bg-fill;
+	}
+
 	.contact-btn {
-		margin-top: 36rpx;
+		margin-top: 16rpx;
 		width: 100%;
 		height: 84rpx;
 		line-height: 84rpx;

@@ -6,3 +6,4 @@ node_modules/
 
 # 明文密钥配置（保留 example.js 作为模板，index.js 不入库）
 uniCloud-alipay/cloudfunctions/common/app-config/index.js
+uniCloud-alipay/cloudfunctions/wx-msg-push/config.js

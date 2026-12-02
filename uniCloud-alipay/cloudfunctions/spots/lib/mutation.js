@@ -7,7 +7,7 @@ const { requireAdmin, requireSuperAdmin, isSuperAdmin, resolveContributorName } 
 const { TYPE_LIST, REPORT_TYPE_LIST } = require('./constants')
 const { buildUpdateData, normalizeImages } = require('./helpers')
 const { recordContribution, syncSpotContributions, revokeSpotContributions } = require('./contributions')
-const { notifyPendingReview } = require('./notify')
+const { notifyPendingReview, notifyReviewResult } = require('./notify')
 
 // 管理员为已通过审核的地点补充图片：生成待审核投稿（审核通过后再合并到目标地点）
 async function addImages(id, images, token) {
@@ -78,15 +78,16 @@ async function addImages(id, images, token) {
 		spotId: addRes.id,
 		spotName: spot.name || '',
 		reportType: 'image',
-		imageCount: list.length
+		imageCount: list.length,
+		contributorName
 	}, 'pending')
 
-	// 通知所有超级管理员：有新的待审核数据
-	await notifyPendingReview({
+	// 异步通知超级管理员（不阻塞提交返回）
+	notifyPendingReview({
 		applicantName: contributorName,
 		reportType: 'image',
 		time: now
-	})
+	}).catch(() => {})
 
 	return {
 		id: addRes.id,
@@ -215,7 +216,8 @@ async function submit(data = {}, token) {
 	record.source = 'user'
 	record.report_type = reportType
 	record.contributor_openid = openid
-	record.contributor_name = await resolveContributorName(openid)
+	const contributorName = await resolveContributorName(openid)
+	record.contributor_name = contributorName
 	if (data.report_reason !== undefined) {
 		record.report_reason = String(data.report_reason).trim()
 	}
@@ -231,18 +233,99 @@ async function submit(data = {}, token) {
 		spotId: res.id,
 		spotName: record.name,
 		reportType: record.report_type,
-		reportReason: record.report_reason || ''
+		reportReason: record.report_reason || '',
+		contributorName
 	}, 'pending')
 
-	// 通知所有超级管理员：有新的待审核数据
-	await notifyPendingReview({
-		applicantName: record.contributor_name,
+	// 异步通知超级管理员（不阻塞提交返回）
+	notifyPendingReview({
+		applicantName: contributorName,
 		reportType: record.report_type,
 		time: record.create_date
-	})
+	}).catch(() => {})
 
 	return {
 		id: res.id
+	}
+}
+
+// 投稿被驳回后，投稿人修改原记录并重新提交审核
+async function resubmit(id, data = {}, token) {
+	const openid = await requireAdmin(token, {
+		message: '仅可修改自己的共创'
+	})
+	if (!id) {
+		throw new Error('缺少记录ID')
+	}
+	const docRes = await collection.doc(id).get()
+	const spot = (docRes.data && docRes.data[0]) || null
+	if (!spot) {
+		throw new Error('记录不存在')
+	}
+	if (spot.contributor_openid !== openid) {
+		throw new Error('仅可修改自己的共创')
+	}
+	if (spot.status !== 'rejected') {
+		throw new Error('仅被驳回的记录可修改')
+	}
+
+	const reportType = spot.report_type || 'new'
+	if (reportType === 'new') {
+		if (data.name !== undefined && !String(data.name).trim()) {
+			throw new Error('请填写地点名称')
+		}
+		if (data.address !== undefined && !String(data.address).trim()) {
+			throw new Error('请填写地址')
+		}
+		if (data.type !== undefined && !TYPE_LIST.includes(data.type)) {
+			throw new Error('请选择地点类型')
+		}
+	} else if (reportType === 'update') {
+		if (data.report_reason !== undefined && !String(data.report_reason).trim()) {
+			throw new Error('请填写更新说明')
+		}
+	}
+
+	const updateData = buildUpdateData(data)
+	updateData.status = 'pending'
+	updateData.reject_reason = ''
+	updateData.update_date = Date.now()
+	if (data.report_reason !== undefined) {
+		updateData.report_reason = String(data.report_reason).trim()
+	}
+	if (data.target_id !== undefined) {
+		const targetId = String(data.target_id).trim()
+		if (targetId) {
+			updateData.target_id = targetId
+		}
+	}
+	await collection.doc(id).update(updateData)
+
+	// 同步「我的共创」记录：状态回到待审核，并更新展示名称/说明
+	const contributionUpdate = {
+		status: 'pending',
+		update_date: Date.now()
+	}
+	if (updateData.name !== undefined) {
+		contributionUpdate.spot_name = updateData.name
+	}
+	if (updateData.report_reason !== undefined) {
+		contributionUpdate.report_reason = updateData.report_reason
+	}
+	await db.collection('contributions').where({
+		spot_id: id
+	}).update(contributionUpdate)
+
+	// 异步通知超级管理员（不阻塞重新提交返回）
+	notifyPendingReview({
+		applicantName: spot.contributor_name || updateData.name || '某位用户',
+		reportType,
+		time: Date.now()
+	}).catch(() => {})
+
+	return {
+		id,
+		pending: true
 	}
 }
 
@@ -261,6 +344,22 @@ async function review(id, status, token, reason) {
 	const spot = (docRes.data && docRes.data[0]) || null
 	if (!spot) {
 		throw new Error('地点不存在')
+	}
+
+	const rejectText = String(reason || '').trim()
+	// 审核结果通知投稿人：仅当状态实际变化且结果为通过/驳回时发送
+	const notifyResult = (finalStatus) => {
+		if (!spot.contributor_openid) return
+		if (finalStatus === spot.status) return
+		if (finalStatus !== 'approved' && finalStatus !== 'rejected') return
+		return notifyReviewResult({
+			openid: spot.contributor_openid,
+			reportType: spot.report_type,
+			content: spot.name,
+			time: Date.now(),
+			status: finalStatus,
+			rejectReason: finalStatus === 'rejected' ? rejectText : ''
+		})
 	}
 
 	// 图片补充投稿：通过时把图片合并到目标地点并删除该投稿记录
@@ -283,6 +382,7 @@ async function review(id, status, token, reason) {
 			// 计入该条投稿积分，随后移除投稿记录
 			await syncSpotContributions(id, 'approved')
 			await collection.doc(id).remove()
+			notifyResult('approved')
 			return {
 				updated: 1
 			}
@@ -293,6 +393,7 @@ async function review(id, status, token, reason) {
 			reject_reason: status === 'rejected' ? String(reason || '').trim() : ''
 		})
 		await syncSpotContributions(id, status)
+		notifyResult(status)
 		return {
 			updated: imgRes.updated
 		}
@@ -305,6 +406,7 @@ async function review(id, status, token, reason) {
 		reject_reason: status === 'rejected' ? String(reason || '').trim() : ''
 	})
 	await syncSpotContributions(id, status)
+	notifyResult(status)
 	return {
 		updated: res.updated
 	}
@@ -344,6 +446,17 @@ async function publish(id, data = {}, token) {
 	updateData.updater_name = await resolveContributorName(openid)
 	await collection.doc(id).update(updateData)
 	await syncSpotContributions(id, 'approved')
+	// 异步通知投稿人（发布即通过，不阻塞返回）
+	if (spot.contributor_openid && spot.status !== 'approved') {
+		notifyReviewResult({
+			openid: spot.contributor_openid,
+			reportType: spot.report_type,
+			content: spot.name,
+			time: Date.now(),
+			status: 'approved',
+			rejectReason: ''
+		})
+	}
 	return {
 		updated: 1
 	}
@@ -355,6 +468,7 @@ module.exports = {
 	update,
 	remove,
 	submit,
+	resubmit,
 	review,
 	publish
 }

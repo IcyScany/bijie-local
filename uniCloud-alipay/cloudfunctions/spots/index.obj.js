@@ -45,6 +45,11 @@ module.exports = {
 		return mutation.submit(data, token)
 	},
 
+	// 投稿人被驳回后修改原记录并重新提交
+	async resubmit(id, data = {}, token) {
+		return mutation.resubmit(id, data, token)
+	},
+
 	// 管理员审核：通过 / 驳回（可带原因）/ 撤回驳回
 	async review(id, status, token, reason) {
 		return mutation.review(id, status, token, reason)
@@ -58,5 +63,15 @@ module.exports = {
 	// 当前用户自己的贡献记录；options.type: all|new|update
 	async listMyContributions(token, options = {}) {
 		return query.listMyContributions(token, options)
+	},
+
+	// 地点创建者列表（按创建者筛选用）
+	async listContributors(token) {
+		return query.listContributors(token)
+	},
+
+	// 创建者名称列表（公开，供地图列表按创建者筛选）
+	async listContributorNames() {
+		return query.listContributorNames()
 	}
 }

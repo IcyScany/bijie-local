@@ -1,0 +1,5 @@
+{
+  "name": "wx-msg-push",
+  "main": "index.js",
+  "dependencies": {}
+}

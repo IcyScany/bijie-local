@@ -25,7 +25,7 @@
 				<view class="search-btn" @click="searchPlace">{{ searching ? '搜索中' : '搜索' }}</view>
 			</view>
 
-			<scroll-view class="list" scroll-y>
+			<scroll-view class="list" scroll-y :scroll-top="listScrollTop">
 				<view class="center-item">
 					<view class="item-info">
 						<text class="item-title">{{ centerName || '[位置]' }}</text>
@@ -54,7 +54,7 @@
 </template>
 
 <script setup>
-	import { ref, getCurrentInstance } from 'vue'
+	import { ref, getCurrentInstance, nextTick } from 'vue'
 	import { onLoad } from '@dcloudio/uni-app'
 	import AppIcon from '@/components/AppIcon.vue'
 
@@ -68,6 +68,8 @@
 	const centerName = ref('')
 	const centerAddress = ref('')
 	const nearbyList = ref([])
+	// 列表滚动位置：点击列表地点后回到顶部
+	const listScrollTop = ref(0)
 
 	let refreshTimer = null
 	// 程序主动跳转地图（搜索/点选）期间，抑制 regionchange 触发的反向刷新，避免覆盖结果列表
@@ -247,6 +249,16 @@
 		centerAddress.value = addr || item.title || ''
 		// 跳转地图到该地点，但保持当前列表不变
 		skipRegionUntil = Date.now() + 1500
+		// 回到列表顶部，方便看到已选地点与「确认选点」
+		scrollListToTop()
+	}
+
+	// 列表回到顶部（scroll-top 需要变化才会生效，先置 1 再归 0）
+	function scrollListToTop() {
+		listScrollTop.value = 1
+		nextTick(() => {
+			listScrollTop.value = 0
+		})
 	}
 
 	// 关键字搜索，命中后移动地图到第一个结果
@@ -341,7 +353,7 @@
 		width: 70rpx;
 		height: 70rpx;
 		margin-left: -35rpx;
-		margin-top: -60rpx;
+		margin-top: -55rpx;
 	}
 
 	.panel {

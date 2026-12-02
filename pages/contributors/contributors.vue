@@ -14,7 +14,8 @@
 		<scroll-view v-else class="list" scroll-y>
 			<view v-for="(item, index) in list" :key="item.openid" class="item">
 				<view class="rank" :class="'rank-' + (index + 1)">{{ index + 1 }}</view>
-				<view class="avatar">{{ avatarText(item.name) }}</view>
+				<image v-if="avatarMap[item.openid]" class="avatar-img" :src="avatarMap[item.openid]" mode="aspectFill" />
+				<view v-else class="avatar">{{ avatarText(item.name) }}</view>
 				<view class="info">
 					<text class="name">{{ item.name }}</text>
 					<text class="sub">最近共创：{{ formatDate(item.lastDate) }}</text>
@@ -34,9 +35,13 @@
 	import { isAdmin } from '@/utils/auth.js'
 	import AppSkeleton from '@/components/AppSkeleton.vue'
 	import PointsRuleCard from '@/components/PointsRuleCard.vue'
+	import { resolveCloudFiles } from '@/utils/cloudFile.js'
+	import { cloudThumb } from '@/utils/image.js'
 
 	const list = ref([])
 	const loading = ref(false)
+	// 共创者头像（openid -> 图片地址）
+	const avatarMap = ref({})
 
 	onLoad(() => {
 		if (!isAdmin()) {
@@ -72,6 +77,7 @@
 				throw new Error(result.message || '加载失败')
 			}
 			list.value = (result.data && result.data.list) || []
+			await resolveAvatars(list.value)
 		} catch (err) {
 			uni.showToast({
 				title: (err && err.message) || '加载失败',
@@ -80,6 +86,31 @@
 		} finally {
 			loading.value = false
 		}
+	}
+
+	// 解析共创者头像（云存储 fileID -> 缩略图；http 链接直接用）
+	async function resolveAvatars(items) {
+		const ids = []
+		;(items || []).forEach(item => {
+			if (item.avatar && item.avatar.indexOf('http') !== 0 && ids.indexOf(item.avatar) === -1) {
+				ids.push(item.avatar)
+			}
+		})
+		const map = {}
+		;(items || []).forEach(item => {
+			if (item.avatar && item.avatar.indexOf('http') === 0) {
+				map[item.openid] = item.avatar
+			}
+		})
+		if (ids.length) {
+			const resolved = await resolveCloudFiles(ids)
+			;(items || []).forEach(item => {
+				if (item.avatar && resolved[item.avatar]) {
+					map[item.openid] = cloudThumb(resolved[item.avatar], 120)
+				}
+			})
+		}
+		avatarMap.value = Object.assign({}, avatarMap.value, map)
 	}
 
 	// 取名称首字作为头像文字
@@ -187,6 +218,15 @@
 		border-radius: 50%;
 		margin-right: 20rpx;
 		flex-shrink: 0;
+	}
+
+	.avatar-img {
+		width: 80rpx;
+		height: 80rpx;
+		border-radius: 50%;
+		margin-right: 20rpx;
+		flex-shrink: 0;
+		background-color: $bg-fill;
 	}
 
 	.info {

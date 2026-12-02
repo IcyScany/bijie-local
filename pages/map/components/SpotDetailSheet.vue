@@ -39,20 +39,25 @@
 					<!-- 内容区 -->
 					<view style="padding: 0 24rpx 24rpx;">
 						<!-- 快速操作按钮 -->
-						<view class="gm-flex" style="gap: 12rpx; margin-bottom: 24rpx; flex-wrap: wrap;">
-							<button class="gm-btn gm-btn-filled" style="display: flex; align-items: center; justify-content: center; height: 68rpx; line-height: 1; padding: 0 26rpx; font-size: 27rpx;" :disabled="!hasCoord" @click="emit('route')">
-								<app-icon icon="directions" width="34rpx" style="margin-right: 8rpx;" />路线
-							</button>
-							<button class="gm-btn gm-btn-tonal" style="display: flex; align-items: center; justify-content: center; height: 68rpx; line-height: 1; padding: 0 26rpx; font-size: 27rpx;" @click="emit('favorite')">
-								<app-icon icon="bookmarkStar" width="34rpx" style="margin-right: 8rpx;" />{{ favorite ? '已收藏' : '收藏' }}
-							</button>
-							<button v-if="canManage" class="gm-btn gm-btn-tonal" style="display: flex; align-items: center; justify-content: center; height: 68rpx; line-height: 1; padding: 0 26rpx; font-size: 27rpx;" @click="emit('addImage')">
-								<app-icon icon="addPhoto" width="34rpx" style="margin-right: 8rpx;" />添加图片
-							</button>
-							<button v-if="canManage" class="gm-btn gm-btn-tonal" style="display: flex; align-items: center; justify-content: center; height: 68rpx; line-height: 1; padding: 0 26rpx; font-size: 27rpx;" @click="openFeedback">
-								<app-icon icon="rateReview" width="34rpx" style="margin-right: 8rpx;" />反馈
-							</button>
-						</view>
+						<scroll-view scroll-x :show-scrollbar="false" style="margin-bottom: 24rpx; white-space: nowrap;">
+							<view class="gm-flex" style="gap: 16rpx; display: inline-flex; flex-wrap: nowrap;">
+								<button class="gm-btn gm-btn-filled" style="flex-shrink: 0; display: flex; align-items: center; justify-content: center; height: 68rpx; line-height: 1; padding: 0 26rpx; font-size: 27rpx;" :disabled="!hasCoord" @click="emit('route')">
+									<app-icon icon="directions" width="44rpx" style="margin-right: 8rpx;" />路线
+								</button>
+								<button class="gm-btn gm-btn-tonal" style="flex-shrink: 0; display: flex; align-items: center; justify-content: center; height: 68rpx; line-height: 1; padding: 0 26rpx; font-size: 27rpx;" @click="emit('favorite')">
+									<app-icon icon="bookmarkStar" width="44rpx" style="margin-right: 8rpx;" />{{ favorite ? '已收藏' : '收藏' }}
+								</button>
+								<button class="gm-btn gm-btn-tonal" style="flex-shrink: 0; display: flex; align-items: center; justify-content: center; height: 68rpx; line-height: 1; padding: 0 26rpx; font-size: 27rpx;" open-type="share">
+									<app-icon icon="share" width="44rpx" style="margin-right: 8rpx;" />分享
+								</button>
+								<button v-if="canManage" class="gm-btn gm-btn-tonal" style="flex-shrink: 0; display: flex; align-items: center; justify-content: center; height: 68rpx; line-height: 1; padding: 0 26rpx; font-size: 27rpx;" @click="emit('addImage')">
+									<app-icon icon="addPhoto" width="44rpx" style="margin-right: 8rpx;" />添加图片
+								</button>
+								<button v-if="canManage" class="gm-btn gm-btn-tonal" style="flex-shrink: 0; display: flex; align-items: center; justify-content: center; height: 68rpx; line-height: 1; padding: 0 26rpx; font-size: 27rpx;" @click="openFeedback">
+									<app-icon icon="rateReview" width="44rpx" style="margin-right: 8rpx;" />反馈
+								</button>
+							</view>
+						</scroll-view>
 
 						<!-- 图片：1 张铺满、2 张并排均分、3 张以上只占一行并横向滚动 -->
 						<image
@@ -205,6 +210,7 @@
 	import { ref, watch, onMounted } from 'vue'
 	import { ensureLogin, getToken, isAuthError, relogin, isAdmin, getOpenid } from '@/utils/auth.js'
 	import { getTypeLabel, getTypeColor, getTypeBg } from '@/utils/placeTypes.js'
+	import { requestResultSubscribe } from '@/utils/subscribe.js'
 	import AppIcon from '@/components/AppIcon.vue'
 	import DragSheet from '@/components/DragSheet.vue'
 
@@ -545,6 +551,8 @@
 			latitude: spot.latitude,
 			report_reason: text
 		}
+		// 请求「审核结果通知」订阅（不阻塞提交）
+		requestResultSubscribe()
 		submittingFeedback.value = true
 		try {
 			try {

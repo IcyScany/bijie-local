@@ -1,6 +1,6 @@
 <template>
 	<view class="page">
-		<view class="switch">
+		<view class="switch" v-if="!isEdit">
 			<view class="switch-item" :class="{ active: reportType === 'new' }" @click="switchReportType('new')">补充新地点</view>
 			<view class="switch-item" :class="{ active: reportType === 'update' }" @click="switchReportType('update')">更新反馈</view>
 		</view>
@@ -13,13 +13,12 @@
 							<text class="locate-icon">📍</text>
 							<text>地图选点</text>
 						</view>
-						<text v-if="hasLocation" class="locate-tip">已选择位置{{ form.address ? '：' + form.address : '' }}</text>
-						<text v-else class="locate-tip">点击地图搜索并选择位置</text>
 					</view>
 
 					<view class="field">
 						<text class="label">地点名称（必填）</text>
 						<input class="input" v-model="form.name" placeholder="如：某某烙锅摊" />
+						<view v-if="suggestedName && form.name !== suggestedName" class="name-suggest" @click="applySuggestedName">使用「{{ suggestedName }}」</view>
 					</view>
 
 					<view class="field">
@@ -40,7 +39,7 @@
 					</view>
 				</view>
 
-				<view v-else>
+				<view v-else-if="reportType === 'update'">
 					<view class="field">
 						<text class="label">要更新的地点（必填）</text>
 						<view class="picker picker-select" @click="openSpotPicker">
@@ -52,6 +51,13 @@
 					<view class="field">
 						<text class="label">更新说明（必填）</text>
 						<textarea class="textarea" v-model="form.report_reason" placeholder="如：摊位已搬迁到对面" />
+					</view>
+				</view>
+
+				<view v-else>
+					<view class="field">
+						<text class="label">为「{{ form.name || '该地点' }}」补充图片</text>
+						<text class="locate-tip">修改要补充的图片，保存后重新进入审核</text>
 					</view>
 				</view>
 
@@ -79,7 +85,7 @@
 		</scroll-view>
 
 		<view class="submit-bar">
-			<button class="submit" :disabled="submitting" @click="submit">{{ submitting ? '提交中...' : '提交审核' }}</button>
+			<button class="submit" :disabled="submitting" @click="submit">{{ submitting ? '提交中...' : (isEdit ? '重新提交审核' : '提交审核') }}</button>
 		</view>
 
 		<!-- 选择地点弹窗（带搜索） -->
@@ -105,6 +111,15 @@
 				</scroll-view>
 			</view>
 		</view>
+
+		<!-- 首次进入：添加地点说明 -->
+		<place-guide-dialog
+			:visible="showGuide"
+			:show-hide-option="true"
+			:hide-checked="guideHideChecked"
+			@close="closeGuide"
+			@toggle-hide="toggleGuideHide"
+		/>
 	</view>
 </template>
 
@@ -115,6 +130,8 @@
 	import { resolveCloudFiles } from '@/utils/cloudFile.js'
 	import { PLACE_TYPES, getTypeLabel } from '@/utils/placeTypes.js'
 	import { compressImage, filterOversizeImages, cloudThumb } from '@/utils/image.js'
+	import { requestResultSubscribe } from '@/utils/subscribe.js'
+	import PlaceGuideDialog from '@/components/PlaceGuideDialog.vue'
 
 	const spotsObj = uniCloud.importObject('spots', {
 		customUI: true
@@ -137,6 +154,8 @@
 	})
 	const spots = ref([])
 	const targetIndex = ref(-1)
+	// 地图选点返回的地点名称（仅作为推荐，不自动填入）
+	const suggestedName = ref('')
 	// 从详情页跳转过来时待选中的地点 id
 	const pendingTargetId = ref('')
 	// 地点选择弹窗
@@ -154,6 +173,16 @@
 	const submitting = ref(false)
 	const uploading = ref(false)
 	const imageMap = ref({})
+	// 编辑被驳回记录：editId 为原 spots 记录 id；为空表示新建提交
+	const editId = ref('')
+	const editTargetId = ref('')
+	const isEdit = computed(() => !!editId.value)
+
+	// 首次进入的添加说明（用户可选择 7 天内不再展示）
+	const GUIDE_HIDE_KEY = 'contribute_guide_hide_until'
+	const showGuide = ref(false)
+	const guideHideChecked = ref(false)
+	let guideChecked = false
 
 	// 云存储 fileID 需转换为临时链接后才能显示
 	function imgUrl(id) {
@@ -191,21 +220,91 @@
 		loadSpots()
 	})
 
-	// 从地点详情「详细更新」跳转过来时，预填地点与已填写的反馈
+	// 预填处理：
+	// 1) 从「我的共创」编辑被驳回记录（prefill.edit_id）
+	// 2) 从地点详情「详细更新」跳转过来（prefill.reason / target_id）
 	onShow(() => {
 		let prefill = null
 		try {
 			prefill = uni.getStorageSync('contribute_prefill')
 		} catch (e) {}
-		if (!prefill) return
-		uni.removeStorageSync('contribute_prefill')
-		reportType.value = 'update'
-		if (prefill.reason) {
-			form.value.report_reason = prefill.reason
+		if (prefill) {
+			uni.removeStorageSync('contribute_prefill')
+
+			// 编辑被驳回的提交：回填完整内容
+			if (prefill.edit_id) {
+				editId.value = prefill.edit_id
+				editTargetId.value = prefill.target_id || ''
+				const rt = prefill.report_type || 'new'
+				reportType.value = (rt === 'update' || rt === 'image') ? rt : 'new'
+				form.value.name = prefill.name || ''
+				form.value.type = prefill.type || 'food'
+				form.value.address = prefill.address || ''
+				form.value.longitude = (prefill.longitude === undefined || prefill.longitude === null || prefill.longitude === '') ? '' : String(prefill.longitude)
+				form.value.latitude = (prefill.latitude === undefined || prefill.latitude === null || prefill.latitude === '') ? '' : String(prefill.latitude)
+				form.value.remark = prefill.remark || ''
+				form.value.report_reason = prefill.report_reason || ''
+				form.value.contact = prefill.contact || ''
+				form.value.images = Array.isArray(prefill.images) ? prefill.images.slice() : []
+				if (form.value.images.length) {
+					resolveImages(form.value.images)
+				}
+				if (reportType.value === 'update' && prefill.target_id) {
+					pendingTargetId.value = prefill.target_id
+					applyTarget()
+				}
+			} else if (prefill.mode === 'new') {
+				// 搜索未收录地点后直接新增：回填名称/地址/坐标
+				reportType.value = 'new'
+				form.value.name = prefill.name || ''
+				form.value.address = prefill.address || ''
+				form.value.longitude = (prefill.longitude === undefined || prefill.longitude === null || prefill.longitude === '') ? '' : String(prefill.longitude)
+				form.value.latitude = (prefill.latitude === undefined || prefill.latitude === null || prefill.latitude === '') ? '' : String(prefill.latitude)
+				// 由搜索直接添加，跳过首次引导以免打断流程
+				guideChecked = true
+			} else {
+				// 地点详情「详细更新」预填
+				reportType.value = 'update'
+				if (prefill.reason) {
+					form.value.report_reason = prefill.reason
+				}
+				pendingTargetId.value = prefill.target_id || ''
+				applyTarget()
+			}
 		}
-		pendingTargetId.value = prefill.target_id || ''
-		applyTarget()
+
+		// 首次进入（新增地点、非编辑）时展示添加说明
+		if (!guideChecked) {
+			guideChecked = true
+			if (!editId.value && reportType.value === 'new') {
+				maybeShowGuide()
+			}
+		}
 	})
+
+	// 未处于 7 天隐藏期内则展示说明
+	function maybeShowGuide() {
+		try {
+			const until = Number(uni.getStorageSync(GUIDE_HIDE_KEY)) || 0
+			if (Date.now() < until) return
+		} catch (e) {}
+		showGuide.value = true
+	}
+
+	function toggleGuideHide() {
+		guideHideChecked.value = !guideHideChecked.value
+	}
+
+	function closeGuide() {
+		showGuide.value = false
+		try {
+			if (guideHideChecked.value) {
+				uni.setStorageSync(GUIDE_HIDE_KEY, Date.now() + 7 * 24 * 60 * 60 * 1000)
+			} else {
+				uni.removeStorageSync(GUIDE_HIDE_KEY)
+			}
+		} catch (e) {}
+	}
 
 	// 按 pendingTargetId 选中对应地点
 	function applyTarget() {
@@ -287,15 +386,21 @@
 				selectLocation: (data) => {
 					form.value.longitude = String(data.longitude)
 					form.value.latitude = String(data.latitude)
-					if (data.name) {
-						form.value.name = data.name
-					}
+					// 地点名称不自动填入，仅作为推荐，由用户点击后填入
+					suggestedName.value = data.name || ''
 					if (data.address) {
 						form.value.address = data.address
 					}
 				}
 			}
 		})
+	}
+
+	// 使用推荐名称填入地点名称
+	function applySuggestedName() {
+		if (suggestedName.value) {
+			form.value.name = suggestedName.value
+		}
 	}
 
 	function chooseImages() {
@@ -398,7 +503,7 @@
 			payload.longitude = form.value.longitude
 			payload.latitude = form.value.latitude
 			payload.remark = form.value.remark
-		} else {
+		} else if (reportType.value === 'update') {
 			if (targetIndex.value < 0) {
 				uni.showToast({
 					title: '请选择要更新的地点',
@@ -421,15 +526,37 @@
 			payload.latitude = target.latitude
 			payload.target_id = target._id
 			payload.report_reason = form.value.report_reason
+		} else {
+			// 补充图片：编辑被驳回的补充图片记录
+			if (!form.value.images.length) {
+				uni.showToast({
+					title: '请选择要补充的图片',
+					icon: 'none'
+				})
+				return
+			}
+			payload.target_id = editTargetId.value
 		}
 
+		// 请求「审核结果通知」订阅（不阻塞提交）
+		requestResultSubscribe()
 		submitting.value = true
 		try {
-			await spotsObj.submit(payload, getToken())
+			if (editId.value) {
+				await spotsObj.resubmit(editId.value, payload, getToken())
+			} else {
+				await spotsObj.submit(payload, getToken())
+			}
 			uni.showToast({
-				title: '已提交，等待审核',
+				title: editId.value ? '已重新提交，等待审核' : '已提交，等待审核',
 				icon: 'success'
 			})
+			if (editId.value) {
+				setTimeout(() => {
+					uni.navigateBack()
+				}, 1000)
+				return
+			}
 			setTimeout(() => {
 				form.value = {
 					name: '',
@@ -444,6 +571,7 @@
 				}
 				reportType.value = 'new'
 				targetIndex.value = -1
+				suggestedName.value = ''
 			}, 1200)
 		} catch (err) {
 			showError(err)
@@ -596,11 +724,22 @@
 		line-height: 1.5;
 	}
 
+	/* 地图选点返回的名称推荐 */
+	.name-suggest {
+		display: inline-block;
+		margin-top: 12rpx;
+		padding: 8rpx 20rpx;
+		font-size: 24rpx;
+		color: $brand;
+		background-color: #E8F0FE;
+		border-radius: $radius-pill;
+	}
+
 	/* 图片 */
 	.image-list {
 		display: flex;
 		flex-wrap: wrap;
-		margin-bottom: -14rpx;
+		margin-bottom: -4rpx;
 	}
 
 	.image-item {
@@ -799,4 +938,5 @@
 		font-size: 26rpx;
 		color: #5F6368;
 	}
+
 </style>

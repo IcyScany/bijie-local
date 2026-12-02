@@ -18,6 +18,9 @@
 			:detail-height="detailCoverVh"
 			:search-active="searchActive"
 			v-model:sort-by="sortBy"
+			:creator-options="creatorOptions"
+			:contributor-name="filterContributorName"
+			@update:contributor="onContributorChange"
 			:default-collapsed="true"
 			:show-locate="!searchActive"
 			:external-touching="mapTouching"
@@ -38,6 +41,7 @@
 			:spots="spots"
 			:user-location="userLocation"
 			@select-spot="onSelectSpotFromSearch"
+			@add-uncollected="onAddUncollected"
 			@search-state="onSearchState"
 		/>
 
@@ -63,20 +67,32 @@
 			@sheet-touching="mapTouching = $event"
 			@cover-height="detailCoverVh = $event"
 		/>
+
+		<place-guide-dialog :visible="showFirstGuide" @close="closeFirstGuide" />
+		<update-log-dialog :visible="showUpdateLog" @close="closeUpdateLog" />
 	</view>
 </template>
 
 <script setup>
 	import { ref, computed, watch, nextTick } from 'vue'
-	import { onShow, onHide } from '@dcloudio/uni-app'
+	import { onLoad, onShow, onHide, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app'
 	import { ensureLogin, getToken, isAuthError, relogin, isAdmin } from '@/utils/auth.js'
 	import { getMapCategories } from '@/utils/placeTypes.js'
 	import { distanceMeters } from '@/utils/geo.js'
 	import { useSpotExplorer } from '@/utils/useSpotExplorer.js'
 	import { compressImage, filterOversizeImages } from '@/utils/image.js'
+	import { requestResultSubscribe } from '@/utils/subscribe.js'
 	import MapExplorer from './components/MapExplorer.vue'
 	import MapSearchBar from './components/MapSearchBar.vue'
 	import SpotDetailSheet from './components/SpotDetailSheet.vue'
+	import PlaceGuideDialog from '@/components/PlaceGuideDialog.vue'
+	import UpdateLogDialog from '@/components/UpdateLogDialog.vue'
+	import { APP_VERSION, compareVersion, getRuntimeVersion } from '@/utils/version.js'
+
+	// 首次使用小程序时展示一次说明（之后不再展示）
+	const FIRST_GUIDE_KEY = 'guide_first_use_shown'
+	const showFirstGuide = ref(false)
+	let firstGuideChecked = false
 
 	const spotsObj = uniCloud.importObject('spots', {
 		customUI: true
@@ -94,6 +110,15 @@
 
 	const category = ref('all')
 	const searchKeyword = ref('')
+	// 创建者筛选（按共创者名称，所有用户可用）
+	const filterContributorName = ref('')
+	const creatorOptions = ref([])
+	let creatorsLoaded = false
+	// 通过分享打开时，待定位并展开的地点 id
+	const pendingShareSpotId = ref('')
+	// 管理员更新日志（新版本首次进入展示一次）
+	const UPDATE_SEEN_KEY = 'admin_update_seen_version'
+	const showUpdateLog = ref(false)
 
 	// 容器高度取窗口可视高度，避免 100vh 偏差在底部露出地图
 	const pageHeight = ref(0)
@@ -210,6 +235,21 @@
 		focusSpot(index, 'list')
 	}
 
+	// 搜索中选中未收录地点：预填新增表单后跳转（仅管理员）
+	function onAddUncollected(poi) {
+		if (!poi || !isAdmin()) return
+		uni.setStorageSync('contribute_prefill', {
+			mode: 'new',
+			name: poi.title || '',
+			address: poi.address || '',
+			longitude: poi.longitude,
+			latitude: poi.latitude
+		})
+		uni.navigateTo({
+			url: '/pages/contribute/contribute'
+		})
+	}
+
 	// 搜索栏引用：离开页面时收起搜索
 	const searchBarRef = ref(null)
 	// 是否处于搜索状态（搜索时隐藏地点列表面板）
@@ -304,6 +344,88 @@
 		})
 	}
 
+	// 通过分享卡片打开：记录目标地点
+	onLoad((query) => {
+		if (query && query.spot) {
+			pendingShareSpotId.value = String(query.spot)
+		}
+	})
+
+	// 分享当前地点（详情打开时）；否则分享小程序
+	onShareAppMessage(() => {
+		const spot = currentSpot.value
+		if (spot && spot._id) {
+			return {
+				title: shareTitle(spot),
+				path: '/pages/map/map?spot=' + spot._id,
+				imageUrl: shareImageFor(spot)
+			}
+		}
+		return {
+			title: '毕节小摊边 · 本地生活地图',
+			path: '/pages/map/map',
+			imageUrl: '/static/img/default_spot.png'
+		}
+	})
+
+	onShareTimeline(() => {
+		const spot = currentSpot.value
+		if (spot && spot._id) {
+			return {
+				title: shareTitle(spot),
+				query: 'spot=' + spot._id,
+				imageUrl: shareImageFor(spot)
+			}
+		}
+		return {
+			title: '毕节小摊边 · 本地生活地图'
+		}
+	})
+
+	// 分享标题：地点名 + 地址
+	function shareTitle(spot) {
+		const name = (spot && spot.name) || '毕节小摊边'
+		const address = spot && spot.address ? ' · ' + spot.address : ''
+		return (name + address).slice(0, 60)
+	}
+
+	// 分享图：优先缩略图，转 jpg（微信分享图不支持 webp）
+	function shareImageFor(spot) {
+		let url = (spot && (spot.thumb || (Array.isArray(spot.image_urls) && spot.image_urls[0]))) || ''
+		if (!url) return '/static/img/default_spot.png'
+		if (url.indexOf('x-oss-process') !== -1) {
+			url = url.replace(/format,webp/g, 'format,jpg')
+			url = url.replace(/w_1600/g, 'w_600')
+		}
+		return url
+	}
+
+	// 打开分享带来的地点：定位并展开详情（不在当前列表则单独拉取）
+	async function focusSharedSpot() {
+		const id = pendingShareSpotId.value
+		if (!id) return
+		pendingShareSpotId.value = ''
+		let index = spots.value.findIndex(s => s._id === id)
+		if (index === -1) {
+			try {
+				const res = await spotsObj.getDetail(id)
+				const spot = res && res.data
+				if (spot && spot._id && (!spot.status || spot.status === 'approved')) {
+					spots.value = spots.value.concat([spot])
+					index = spots.value.length - 1
+				}
+			} catch (e) {}
+		}
+		if (index > -1) {
+			focusSpot(index, 'list')
+		} else {
+			uni.showToast({
+				title: '地点不存在或未通过审核',
+				icon: 'none'
+			})
+		}
+	}
+
 	onShow(() => {
 		try {
 			const info = uni.getWindowInfo ? uni.getWindowInfo() : uni.getSystemInfoSync()
@@ -311,11 +433,56 @@
 		} catch (e) {}
 		loadFavorites()
 		fetchUserLocation()
+		// 加载创建者筛选选项（每次进入仅加载一次）
+		if (!creatorsLoaded) {
+			creatorsLoaded = true
+			loadCreators()
+		}
 		// 返回页面时若详情仍打开，重新拉取该地点评价，保证数据最新
 		if (detailVisible.value) {
 			loadComments()
 		}
+		// 首次使用小程序时展示一次说明，之后不再展示
+		if (!firstGuideChecked) {
+			firstGuideChecked = true
+			try {
+				if (!uni.getStorageSync(FIRST_GUIDE_KEY)) {
+					uni.setStorageSync(FIRST_GUIDE_KEY, 1)
+					showFirstGuide.value = true
+				}
+			} catch (e) {}
+		}
+		// 管理员：新版本首次进入展示更新日志
+		maybeShowUpdateLog()
 	})
+
+	function closeFirstGuide() {
+		showFirstGuide.value = false
+	}
+
+	// 管理员：版本发布后首次进入展示一次更新日志
+	function maybeShowUpdateLog() {
+		if (!isAdmin()) return
+		// 避免与首次使用说明同时弹出
+		if (showFirstGuide.value) return
+		// 正式版：要求 version.js 的版本与实际应用版本一致，才展示（避免新版本弹旧清单）
+		const runtime = getRuntimeVersion()
+		if (runtime && compareVersion(runtime, APP_VERSION) !== 0) return
+		// 该版本已弹过则不再弹
+		let seen = ''
+		try {
+			seen = uni.getStorageSync(UPDATE_SEEN_KEY) || ''
+		} catch (e) {}
+		if (seen && compareVersion(seen, APP_VERSION) === 0) return
+		showUpdateLog.value = true
+	}
+
+	function closeUpdateLog() {
+		showUpdateLog.value = false
+		try {
+			uni.setStorageSync(UPDATE_SEEN_KEY, APP_VERSION)
+		} catch (e) {}
+	}
 
 	// 离开页面时收起搜索状态，恢复 tabbar
 	onHide(() => {
@@ -355,7 +522,23 @@
 
 	// 是否处于默认筛选（全部 + 无关键词），仅此时使用缓存
 	function isDefaultFilter() {
-		return category.value === 'all' && !searchKeyword.value.trim()
+		return category.value === 'all' && !searchKeyword.value.trim() && !filterContributorName.value
+	}
+
+	// 加载创建者筛选选项（公开，仅名称）
+	async function loadCreators() {
+		try {
+			const res = await spotsObj.listContributorNames()
+			creatorOptions.value = (res && res.list) || []
+		} catch (e) {
+			creatorOptions.value = []
+		}
+	}
+
+	function onContributorChange(value) {
+		filterContributorName.value = value || ''
+		closeDetail()
+		reloadSpots()
 	}
 
 	async function loadFavorites() {
@@ -453,6 +636,7 @@
 			sort: sortBy.value,
 			type: category.value !== 'all' ? category.value : undefined,
 			keyword: keyword || undefined,
+			contributorName: filterContributorName.value || undefined,
 			latitude: loc ? loc.latitude : undefined,
 			longitude: loc ? loc.longitude : undefined
 		})
@@ -478,6 +662,9 @@
 			page.value = 1
 			hasMore.value = list.length < (res.total || 0)
 			resolveSpotImages(list)
+			if (pendingShareSpotId.value) {
+				focusSharedSpot()
+			}
 			loadError.value = false
 			if (isDefaultFilter()) writeCache(list)
 		} catch (err) {
@@ -513,7 +700,7 @@
 	}
 
 	// 在当前页为地点补充图片（仅管理员，一次最多 5 张，需审核）
-	function chooseSpotImages() {
+	async function chooseSpotImages() {
 		const spot = currentSpot.value
 		if (!spot || !spot._id) return
 		if (!isAdmin()) {
@@ -524,6 +711,8 @@
 			return
 		}
 		const count = Math.max(1, Math.min(5, 9 - ((spot.images && spot.images.length) || 0)))
+		// 选图前请求「审核结果通知」订阅（需在点击上下文触发），再打开相册
+		await requestResultSubscribe()
 		uni.chooseImage({
 			count,
 			sizeType: ['compressed'],

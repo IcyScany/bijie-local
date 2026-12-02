@@ -46,7 +46,8 @@ async function recordContribution(openid, action, spot = {}, status = 'approved'
 	if (!openid) return ''
 	try {
 		const now = Date.now()
-		const name = await resolveContributorName(openid)
+		// 优先使用调用方已解析好的名称，避免重复查库
+		const name = spot.contributorName || await resolveContributorName(openid)
 		const points = calcPoints({
 			action,
 			report_type: spot.reportType,

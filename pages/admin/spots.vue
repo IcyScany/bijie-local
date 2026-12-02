@@ -27,6 +27,14 @@
 			>{{ item.label }}</view>
 		</view>
 
+		<!-- 创建者筛选 -->
+		<view class="status-bar">
+			<picker class="creator-picker" :range="creatorPickerOptions" range-key="name" @change="onContributorChange">
+				<view class="status-item" :class="{ active: !!filterContributor }">创建者：{{ creatorPickerLabel }} ▾</view>
+			</picker>
+			<view v-if="filterContributor" class="status-item" @click="clearContributor">清除</view>
+		</view>
+
 		<AppSkeleton v-if="loading" :count="3" />
 		<view v-else-if="!list.length" class="empty">暂无数据</view>
 		<scroll-view v-else class="list" scroll-y>
@@ -75,6 +83,7 @@
 				<view class="field">
 					<text class="label">地点名称（必填）</text>
 					<input class="input" v-model="form.name" placeholder="如：某某烙锅摊" />
+					<view v-if="suggestedName && form.name !== suggestedName" class="name-suggest" @click="applySuggestedName">使用「{{ suggestedName }}」</view>
 				</view>
 
 				<view class="field">
@@ -168,6 +177,16 @@
 	const keyword = ref('')
 	const filterType = ref('')
 	const filterStatus = ref('approved')
+	const filterContributor = ref('')
+	const creatorOptions = ref([])
+	// 创建者选择器选项（首项为「全部创建者」）
+	const creatorPickerOptions = computed(() => {
+		return [{ openid: '', name: '全部创建者' }].concat(creatorOptions.value)
+	})
+	const creatorPickerLabel = computed(() => {
+		const found = creatorOptions.value.find(c => c.openid === filterContributor.value)
+		return found ? found.name : '全部创建者'
+	})
 	const list = ref([])
 	const total = ref(0)
 	const loading = ref(false)
@@ -176,6 +195,8 @@
 	const uploading = ref(false)
 	const form = ref(emptyForm())
 	const imageMap = ref({})
+	// 地图选点返回的地点名称（仅作为推荐，不自动填入）
+	const suggestedName = ref('')
 
 	// 是否已通过地图选点确定坐标
 	const hasLocation = computed(() => {
@@ -231,6 +252,7 @@
 
 	onShow(() => {
 		loadList()
+		loadCreators()
 	})
 
 	function showError(err) {
@@ -271,6 +293,7 @@
 				keyword: keyword.value,
 				type: filterType.value,
 				status: filterStatus.value,
+				contributor: filterContributor.value,
 				withImages: true,
 				page: 1,
 				pageSize: 100
@@ -297,6 +320,28 @@
 		loadList()
 	}
 
+	// 加载创建者选项（按地点数量排序）
+	async function loadCreators() {
+		try {
+			const res = await runAdmin((token) => spotsObj.listContributors(token))
+			creatorOptions.value = (res && res.list) || []
+		} catch (e) {
+			creatorOptions.value = []
+		}
+	}
+
+	function onContributorChange(e) {
+		const idx = Number(e.detail.value)
+		const opt = creatorPickerOptions.value[idx]
+		filterContributor.value = opt ? opt.openid : ''
+		loadList()
+	}
+
+	function clearContributor() {
+		filterContributor.value = ''
+		loadList()
+	}
+
 	async function previewImages(images, index) {
 		const ids = Array.isArray(images) ? images : []
 		const map = await resolveCloudFiles(ids)
@@ -310,10 +355,12 @@
 
 	function openCreate() {
 		form.value = emptyForm()
+		suggestedName.value = ''
 		showForm.value = true
 	}
 
 	function openEdit(item) {
+		suggestedName.value = ''
 		form.value = {
 			id: item._id,
 			name: item.name || '',
@@ -344,15 +391,21 @@
 				selectLocation: (data) => {
 					form.value.longitude = String(data.longitude)
 					form.value.latitude = String(data.latitude)
-					if (data.name) {
-						form.value.name = data.name
-					}
+					// 地点名称不自动填入，仅作为推荐，由用户点击后填入
+					suggestedName.value = data.name || ''
 					if (data.address) {
 						form.value.address = data.address
 					}
 				}
 			}
 		})
+	}
+
+	// 使用推荐名称填入地点名称
+	function applySuggestedName() {
+		if (suggestedName.value) {
+			form.value.name = suggestedName.value
+		}
 	}
 
 	function chooseImages() {
@@ -597,6 +650,10 @@
 		color: $brand;
 		font-weight: 600;
 		background-color: $brand-soft;
+	}
+
+	.creator-picker {
+		display: inline-block;
 	}
 
 	.list {
@@ -848,6 +905,17 @@
 		font-size: 24rpx;
 		color: $text-secondary;
 		line-height: 1.5;
+	}
+
+	/* 地图选点返回的名称推荐 */
+	.name-suggest {
+		display: inline-block;
+		margin-top: 12rpx;
+		padding: 8rpx 20rpx;
+		font-size: 24rpx;
+		color: $brand;
+		background-color: #E8F0FE;
+		border-radius: $radius-pill;
 	}
 
 	.image-list {

@@ -3,7 +3,7 @@
 		<!-- 搜索框 -->
 		<view class="gm-search-wrap">
 			<view class="gm-search" @click="enterSearch">
-				<app-icon class="gm-search-leading" icon="exploreNearby" color="inherit" width="44rpx" height="44rpx" :custom-style="{ display: 'block', alignSelf: 'center', marginLeft: '-4rpx', filter: 'brightness(0.4)' }" />
+				<app-icon class="gm-search-leading" icon="exploreNearby" color="inherit" width="50rpx" height="50rpx" :custom-style="{ display: 'block', alignSelf: 'center', marginLeft: '-4rpx', filter: 'brightness(0.4)' }" />
 				<input
 					class="gm-search-input"
 					placeholder="在此处搜索"
@@ -13,7 +13,7 @@
 					@focus="enterSearch"
 					@confirm="onConfirm"
 				/>
-				<app-icon class="gm-search-trailing" icon="search" color="inherit" width="40rpx" height="40rpx" :custom-style="{ display: 'block', alignSelf: 'center', filter: 'brightness(0.4)' }" />
+				<app-icon class="gm-search-trailing" icon="search" color="inherit" width="44rpx" height="44rpx" :custom-style="{ display: 'block', alignSelf: 'center', filter: 'brightness(0.4)' }" />
 			</view>
 		</view>
 
@@ -45,7 +45,7 @@
 		<view v-if="searching" class="gm-search-page">
 			<view class="gm-search-page-bar">
 				<view class="gm-search gm-search-page-box">
-					<app-icon class="gm-search-leading" icon="arrowBack" color="inherit" width="40rpx" height="40rpx" :custom-style="{ display: 'block', alignSelf: 'center', filter: 'brightness(0.4)' }" clickable @click="exitSearch" />
+					<app-icon class="gm-search-leading" icon="arrowBack" color="inherit" width="44rpx" height="44rpx" :custom-style="{ display: 'block', alignSelf: 'center', filter: 'brightness(0.4)' }" clickable @click="exitSearch" />
 					<input
 						class="gm-search-input"
 						:value="keyword"
@@ -55,7 +55,7 @@
 						@input="onInput"
 						@confirm="onSearchConfirm"
 					/>
-					<app-icon v-if="trimmedKeyword" class="gm-search-trailing" icon="cancel" color="inherit" width="40rpx" height="40rpx" :custom-style="{ display: 'block', alignSelf: 'center', filter: 'brightness(0.4)' }" clickable @click="clearKeyword" />
+					<app-icon v-if="trimmedKeyword" class="gm-search-trailing" icon="cancel" color="inherit" width="44rpx" height="44rpx" :custom-style="{ display: 'block', alignSelf: 'center', filter: 'brightness(0.4)' }" clickable @click="clearKeyword" />
 				</view>
 			</view>
 
@@ -73,7 +73,7 @@
 						@click="fillKeyword(kw)"
 					>
 						<view class="gm-search-icon gm-search-icon-gray gm-search-recent-icon">
-							<app-icon icon="schedule" size="lg" color="inherit" :custom-style="{ display: 'block', filter: 'brightness(0.35)' }" />
+							<app-icon icon="schedule" size="xl" color="inherit" :custom-style="{ display: 'block', filter: 'brightness(0.35)' }" />
 						</view>
 						<view class="gm-search-row-main">
 							<text class="gm-search-row-title">{{ kw }}</text>
@@ -90,7 +90,7 @@
 				>
 					<view class="gm-search-pin">
 						<view class="gm-search-pin-circle">
-							<app-icon icon="locationOn" size="lg" color="inherit" :custom-style="{ display: 'block', filter: 'brightness(0)' }" />
+							<app-icon icon="locationOn" size="xl" color="inherit" :custom-style="{ display: 'block', filter: 'brightness(0)' }" />
 						</view>
 						<text v-if="item.distanceText" class="gm-search-pin-dist">{{ item.distanceText }}</text>
 					</view>
@@ -101,8 +101,28 @@
 					<app-icon class="gm-search-row-fill" icon="arrowInsert" size="lg" color="inherit" :custom-style="{ opacity: 1, filter: 'brightness(0.35)' }" clickable @click.stop="fillKeyword(item.name)" />
 				</view>
 
+				<!-- 地图上的地点（未收录，仅管理员可添加） -->
+				<view v-if="uncollectedResults.length" class="gm-search-section-title">地图上的地点（未收录）</view>
+				<view
+					v-for="poi in uncollectedResults"
+					:key="poi.key"
+					class="gm-search-row"
+					@click="addUncollected(poi)"
+				>
+					<view class="gm-search-pin">
+						<view class="gm-search-pin-circle">
+							<app-icon icon="locationOn" size="xl" color="inherit" :custom-style="{ display: 'block', filter: 'brightness(0.35)' }" />
+						</view>
+					</view>
+					<view class="gm-search-row-main">
+						<text class="gm-search-row-title">{{ poi.title }}</text>
+						<text v-if="poi.address" class="gm-search-row-sub">{{ poi.address }}</text>
+					</view>
+					<view class="gm-search-add" @click.stop="addUncollected(poi)">+ 添加</view>
+				</view>
+
 				<!-- 无结果 -->
-				<view v-if="trimmedKeyword && !searchLoading && !matchedSpots.length" class="gm-search-empty">暂无结果</view>
+				<view v-if="trimmedKeyword && !searchLoading && !matchedSpots.length && !uncollectedResults.length" class="gm-search-empty">暂无结果</view>
 			</scroll-view>
 		</view>
 	</view>
@@ -110,7 +130,8 @@
 
 <script setup>
 	import { ref, computed, watch, onMounted } from 'vue'
-	import { formatDistance } from '@/utils/geo.js'
+	import { formatDistance, distanceMeters } from '@/utils/geo.js'
+	import { isAdmin } from '@/utils/auth.js'
 	import AppIcon from '@/components/AppIcon.vue'
 
 	const props = defineProps({
@@ -138,7 +159,7 @@
 		}
 	})
 
-	const emit = defineEmits(['update:category', 'update:keyword', 'select-spot', 'search-state'])
+	const emit = defineEmits(['update:category', 'update:keyword', 'select-spot', 'search-state', 'add-uncollected'])
 
 	// 搜索历史（本地存储）
 	const SEARCH_HISTORY_KEY = 'map_search_history'
@@ -158,6 +179,8 @@
 
 	// 搜索结果（后端返回）
 	const searchResults = ref([])
+	// 未收录地点（腾讯地图 POI，仅管理员可添加时展示）
+	const uncollectedResults = ref([])
 	const searchLoading = ref(false)
 	let searchTimer = null
 
@@ -168,39 +191,88 @@
 	})
 
 	// 请求后端按关键词搜索已通过审核的地点（有定位时按距离排序）
+	// 管理员额外并发搜索腾讯地图 POI，展示未收录地点（可一键添加）
 	async function fetchSearch() {
 		const kw = trimmedKeyword.value
 		if (!kw) {
 			searchResults.value = []
+			uncollectedResults.value = []
 			return
 		}
 		searchLoading.value = true
+		const loc = props.userLocation
+		const localPromise = spotsObj.getList({
+			status: 'approved',
+			keyword: kw,
+			withRating: true,
+			page: 1,
+			pageSize: 20,
+			sort: loc ? 'distance' : undefined,
+			latitude: loc ? loc.latitude : undefined,
+			longitude: loc ? loc.longitude : undefined
+		}).catch(() => ({ list: [] }))
+
+		// 未收录地点仅对管理员查询（普通用户无新增权限）
+		const wantPoi = isAdmin()
+		let poiPromise = Promise.resolve(null)
+		if (wantPoi) {
+			poiPromise = uniCloud.callFunction({
+				name: 'place-search',
+				data: { keyword: kw }
+			}).catch(() => null)
+		}
+
 		try {
-			const loc = props.userLocation
-			const res = await spotsObj.getList({
-				status: 'approved',
-				keyword: kw,
-				withRating: true,
-				page: 1,
-				pageSize: 20,
-				sort: loc ? 'distance' : undefined,
-				latitude: loc ? loc.latitude : undefined,
-				longitude: loc ? loc.longitude : undefined
-			})
-			searchResults.value = (res.list || []).map(s => ({
+			const [localRes, poiRes] = await Promise.all([localPromise, poiPromise])
+			const localList = (localRes && localRes.list) || []
+			searchResults.value = localList.map(s => ({
 				_id: s._id,
 				name: s.name || '',
 				address: s.address || '',
 				distanceText: formatDistance(s._distance, { meterUnit: 'm', kmUnit: 'km', unitSpace: ' ' }),
 				spot: s
 			}))
-			// 开发期排查：确认关键词与返回数量
-			console.log('[search] keyword=', kw, 'total=', res.total, 'list=', searchResults.value.length)
+			if (wantPoi) {
+				const pois = (poiRes && poiRes.result && poiRes.result.list) || []
+				uncollectedResults.value = pois
+					.filter(poi => !isDuplicatePoi(poi, localList))
+					.map((poi, i) => ({
+						key: (poi.longitude + ',' + poi.latitude + ',' + (poi.title || '')) || ('poi-' + i),
+						title: poi.title || '',
+						address: poi.address || '',
+						longitude: poi.longitude,
+						latitude: poi.latitude
+					}))
+			} else {
+				uncollectedResults.value = []
+			}
 		} catch (e) {
 			searchResults.value = []
+			uncollectedResults.value = []
 		} finally {
 			searchLoading.value = false
 		}
+	}
+
+	// 名称归一化（去空格、括号、标点）用于判重
+	function normalizeName(s) {
+		return String(s || '').replace(/[\s（）()【】\[\]·.,，、\-_\/]/g, '').toLowerCase()
+	}
+
+	// 腾讯 POI 是否与已收录地点重复（同名或 50m 内）
+	function isDuplicatePoi(poi, localList) {
+		const name = normalizeName(poi.title)
+		const lng = Number(poi.longitude)
+		const lat = Number(poi.latitude)
+		return localList.some(s => {
+			if (name && normalizeName(s.name) === name) return true
+			const slng = Number(s.longitude)
+			const slat = Number(s.latitude)
+			if (Number.isFinite(lng) && Number.isFinite(lat) && Number.isFinite(slng) && Number.isFinite(slat)) {
+				return distanceMeters(lat, lng, slat, slng) < 50
+			}
+			return false
+		})
 	}
 
 	// 供父页面在离开时收起搜索状态
@@ -305,6 +377,14 @@
 		emit('select-spot', item.spot)
 	}
 
+	// 选择未收录地点：带去新增页（仅管理员）
+	function addUncollected(poi) {
+		if (!poi || !isAdmin()) return
+		saveHistory(trimmedKeyword.value || poi.title || '')
+		closeSearch()
+		emit('add-uncollected', poi)
+	}
+
 	// 匹配的地点（后端搜索结果；名称/地址包含关键词）
 	const matchedSpots = computed(() => {
 		return searchResults.value
@@ -327,7 +407,7 @@
 	.gm-search-wrap {
 		position: relative;
 		z-index: 12;
-		margin: 0 16rpx 12rpx;
+		margin: 0 18rpx 12rpx;
 	}
 
 	/* 搜索状态页（全屏，层级最高，覆盖地图/列表/tabbar 之上） */
@@ -344,7 +424,7 @@
 	}
 
 	.gm-search-page-bar {
-		padding: 16rpx;
+		padding: 18rpx;
 	}
 
 	.gm-search-page-box {
@@ -356,16 +436,16 @@
 
 	.gm-search-leading {
 		flex-shrink: 0;
-		margin-right: 12rpx;
+		margin-right: 14rpx;
 	}
 
 	.gm-search-trailing {
 		flex-shrink: 0;
-		margin-left: 12rpx;
+		margin-left: 14rpx;
 	}
 
 	.gm-search-clear {
-		font-size: 36rpx;
+		font-size: 40rpx;
 		line-height: 1;
 		color: #5F6368;
 		padding: 0 8rpx;
@@ -380,7 +460,7 @@
 	.gm-search-row {
 		display: flex;
 		align-items: center;
-		padding: 20rpx 28rpx;
+		padding: 22rpx 30rpx;
 		border-bottom: 1rpx solid #E8EAED;
 	}
 
@@ -393,43 +473,61 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding: 16rpx 28rpx 8rpx;
+		padding: 18rpx 30rpx 8rpx;
 	}
 
 	.gm-search-recent-title {
-		font-size: 24rpx;
+		font-size: 28rpx;
 		color: #5F6368;
 	}
 
 	.gm-search-recent-clear {
-		font-size: 24rpx;
+		font-size: 28rpx;
 		color: #007B8B;
 	}
 
 	.gm-search-row-plain {
 		border-bottom: none;
-		padding: 18rpx 28rpx;
+		padding: 20rpx 30rpx;
 	}
 
 	.gm-search-recent-icon {
 		flex-shrink: 0;
-		margin-right: 24rpx;
+		margin-right: 26rpx;
+	}
+
+	/* 分区标题 */
+	.gm-search-section-title {
+		padding: 20rpx 30rpx 8rpx;
+		font-size: 28rpx;
+		color: #5F6368;
+	}
+
+	/* 未收录行右侧「+ 添加」 */
+	.gm-search-add {
+		flex-shrink: 0;
+		margin-left: 14rpx;
+		padding: 8rpx 22rpx;
+		font-size: 28rpx;
+		color: #007B8B;
+		border: 2rpx solid #007B8B;
+		border-radius: 999rpx;
 	}
 
 	/* 无结果 */
 	.gm-search-empty {
 		padding: 120rpx 0;
 		text-align: center;
-		font-size: 28rpx;
+		font-size: 30rpx;
 		color: #80868B;
 	}
 
 	.gm-search-icon {
-		width: 48rpx;
-		height: 48rpx;
+		width: 54rpx;
+		height: 54rpx;
 		border-radius: 50%;
 		flex-shrink: 0;
-		margin-right: 24rpx;
+		margin-right: 26rpx;
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -445,17 +543,17 @@
 
 	/* 地点行：图钉 + 下方距离 */
 	.gm-search-pin {
-		width: 72rpx;
+		width: 82rpx;
 		flex-shrink: 0;
-		margin-right: 12rpx;
+		margin-right: 14rpx;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 	}
 
 	.gm-search-pin-circle {
-		width: 48rpx;
-		height: 48rpx;
+		width: 54rpx;
+		height: 54rpx;
 		border-radius: 50%;
 		background-color: #F1F3F4;
 		display: flex;
@@ -464,8 +562,8 @@
 	}
 
 	.gm-search-pin-dist {
-		margin-top: 4rpx;
-		font-size: 20rpx;
+		margin-top: 5rpx;
+		font-size: 22rpx;
 		color: #5F6368;
 		white-space: nowrap;
 	}
@@ -477,7 +575,7 @@
 
 	.gm-search-row-title {
 		display: block;
-		font-size: 30rpx;
+		font-size: 34rpx;
 		color: #202124;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -486,8 +584,8 @@
 
 	.gm-search-row-sub {
 		display: block;
-		margin-top: 6rpx;
-		font-size: 24rpx;
+		margin-top: 7rpx;
+		font-size: 28rpx;
 		color: #5F6368;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -496,7 +594,7 @@
 
 	.gm-search-row-fill {
 		flex-shrink: 0;
-		margin-left: 12rpx;
-		padding: 6rpx;
+		margin-left: 14rpx;
+		padding: 7rpx;
 	}
 </style>

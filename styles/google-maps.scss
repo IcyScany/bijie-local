@@ -470,8 +470,8 @@ $fs-2xl: 42rpx;
 .gm-search {
 	display: flex;
 	align-items: center;
-	height: 76rpx;
-	padding: 0 $space-md;
+	height: 86rpx;
+	padding: 0 24rpx;
 	background-color: $bg-card;
 	border-radius: $radius-pill;
 	box-shadow: 0 3rpx 8rpx rgba(0, 0, 0, 0.38);
@@ -484,13 +484,13 @@ $fs-2xl: 42rpx;
 }
 
 .gm-search-icon {
-	width: 48rpx;
-	height: 48rpx;
+	width: 54rpx;
+	height: 54rpx;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	margin-right: 16rpx;
-	font-size: 32rpx;
+	margin-right: 18rpx;
+	font-size: 36rpx;
 	color: $text-secondary;
 	flex-shrink: 0;
 }
@@ -499,7 +499,7 @@ $fs-2xl: 42rpx;
 	flex: 1;
 	min-width: 0;
 	height: 100%;
-	font-size: 32rpx;
+	font-size: 36rpx;
 	color: $text-main;
 	background-color: transparent;
 	border: none;

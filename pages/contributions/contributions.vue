@@ -23,6 +23,7 @@
 					<text class="item-date">{{ formatDate(item.create_date) }}</text>
 					<text class="item-points" :class="'item-points-' + (item.status || 'pending')">{{ pointsText(item) }}</text>
 				</view>
+				<view v-if="item.status === 'rejected'" class="item-resubmit" @click.stop="resubmitFromCard(item)">修改并重新提交</view>
 			</view>
 			<view class="end">已经到底啦</view>
 		</view>
@@ -85,6 +86,7 @@
 					<text class="detail-value">{{ formatDate(detailItem.update_date) }}</text>
 				</view>
 				</scroll-view>
+				<view v-if="canResubmit" class="detail-btn detail-btn-secondary" @click="goResubmit">修改并重新提交</view>
 				<view class="detail-btn" @click="closeDetail">关闭</view>
 			</view>
 		</view>
@@ -92,7 +94,7 @@
 </template>
 
 <script setup>
-	import { ref } from 'vue'
+	import { ref, computed } from 'vue'
 	import { onShow } from '@dcloudio/uni-app'
 	import { ensureLogin, getToken, isAuthError, relogin, isAdmin } from '@/utils/auth.js'
 	import { resolveCloudFiles } from '@/utils/cloudFile.js'
@@ -111,6 +113,11 @@
 	// 详情弹窗关联的提交/地点信息（异步加载）
 	const detailSpot = ref(null)
 	const detailImages = ref([])
+
+	// 被驳回且已加载完整内容时，允许在原记录上修改并重新提交
+	const canResubmit = computed(() => {
+		return !!(detailItem.value && detailItem.value.status === 'rejected' && detailSpot.value)
+	})
 
 	// 打开详情：拉取关联提交的完整内容（地址、备注、图片、驳回原因）
 	async function openDetail(item) {
@@ -145,6 +152,64 @@
 		detailItem.value = null
 		detailSpot.value = null
 		detailImages.value = []
+	}
+
+	// 构造编辑预填数据并跳转到补充/更新页
+	function navigateResubmit(spot) {
+		uni.setStorageSync('contribute_prefill', {
+			edit_id: spot._id,
+			report_type: spot.report_type || 'new',
+			target_id: spot.target_id || '',
+			name: spot.name || '',
+			type: spot.type || 'food',
+			address: spot.address || '',
+			longitude: spot.longitude,
+			latitude: spot.latitude,
+			remark: spot.remark || '',
+			report_reason: spot.report_reason || '',
+			contact: spot.contact || '',
+			images: Array.isArray(spot.images) ? spot.images.slice() : []
+		})
+		uni.navigateTo({
+			url: '/pages/contribute/contribute'
+		})
+	}
+
+	// 详情弹窗：使用已加载的完整记录
+	function goResubmit() {
+		const spot = detailSpot.value
+		if (!spot) return
+		closeDetail()
+		navigateResubmit(spot)
+	}
+
+	// 记录卡片：按需拉取完整记录后跳转
+	async function resubmitFromCard(item) {
+		if (!item || !item.spot_id) return
+		uni.showLoading({
+			title: '加载中...'
+		})
+		let spot = null
+		try {
+			const res = await spotsObj.getDetail(item.spot_id)
+			spot = (res && res.data) || null
+		} catch (e) {
+			uni.hideLoading()
+			uni.showToast({
+				title: (e && (e.errMsg || e.message)) || '加载失败',
+				icon: 'none'
+			})
+			return
+		}
+		uni.hideLoading()
+		if (!spot) {
+			uni.showToast({
+				title: '记录不存在',
+				icon: 'none'
+			})
+			return
+		}
+		navigateResubmit(spot)
 	}
 
 	// 预览详情图片
@@ -373,6 +438,18 @@
 		text-decoration: line-through;
 	}
 
+	.item-resubmit {
+		margin-top: 16rpx;
+		height: 64rpx;
+		line-height: 64rpx;
+		text-align: center;
+		font-size: 26rpx;
+		font-weight: 500;
+		color: $brand;
+		background-color: #E8F0FE;
+		border-radius: $radius-pill;
+	}
+
 	.end {
 		padding: $space-md 0;
 		text-align: center;
@@ -481,5 +558,11 @@
 		color: $text-inverse;
 		background-color: $brand;
 		border-radius: $radius-pill;
+	}
+
+	.detail-btn-secondary {
+		color: $brand;
+		background-color: #E8F0FE;
+		margin-top: 0;
 	}
 </style>
