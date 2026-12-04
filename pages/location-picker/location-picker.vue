@@ -390,7 +390,7 @@
 		transition: border-color 0.2s ease;
 
 		&:focus {
-			border-color: #1A73E8;
+			border-color: #007B8B;
 		}
 	}
 
@@ -402,7 +402,7 @@
 		font-size: 28rpx;
 		font-weight: 600;
 		color: #FFFFFF;
-		background-color: #1A73E8;
+		background-color: #007B8B;
 		border-radius: 10rpx;
 		transition: opacity 0.2s ease;
 
@@ -420,7 +420,7 @@
 	.center-item {
 		display: flex;
 		align-items: center;
-		background-color: #E8F0FE;
+		background-color: #D3F7FF;
 		border-radius: 10rpx;
 		padding: 22rpx;
 		margin-bottom: 16rpx;
@@ -432,7 +432,7 @@
 		font-size: 26rpx;
 		font-weight: 600;
 		color: #FFFFFF;
-		background-color: #1A73E8;
+		background-color: #007B8B;
 		border-radius: 100rpx;
 		transition: opacity 0.2s ease;
 

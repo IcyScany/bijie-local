@@ -81,7 +81,7 @@
 		"backgroundColor": "#F8F9FA",
 		"borderStyle": "white",
 		"height": "100rpx",
-		"fontSize": "22rpx",
+		"fontSize": "26rpx",
 		"spacing": "6rpx",
 		"list": [
 			{

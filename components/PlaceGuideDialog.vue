@@ -1,7 +1,12 @@
 <template>
 	<view v-if="visible" class="guide-mask" @click="$emit('close')">
 		<view class="guide-card" @click.stop>
-			<text class="guide-title">关于「毕节小摊边」</text>
+			<view class="guide-head">
+				<text class="guide-title">关于「毕节小摊边」</text>
+				<view v-if="showHistory" class="guide-history" @click.stop="$emit('history')">
+					<app-icon icon="history" :width="36" :height="36" color="inherit" :custom-style="{ display: 'block', filter: 'brightness(0) opacity(0.55)' }" />
+				</view>
+			</view>
 			<scroll-view class="guide-body" scroll-y>
 				<text class="guide-p">毕节小摊边专注收集「毕节本地、有特色、主流地图未收录」的地点，为大家发现身边的好去处。</text>
 				<text class="guide-p">欢迎添加：</text>
@@ -29,12 +34,16 @@
 </template>
 
 <script setup>
+import AppIcon from '@/components/AppIcon.vue'
+
 defineProps({
 	visible: { type: Boolean, default: false },
 	showHideOption: { type: Boolean, default: false },
-	hideChecked: { type: Boolean, default: false }
+	hideChecked: { type: Boolean, default: false },
+	// 标题右侧是否显示「查看更新日志」入口
+	showHistory: { type: Boolean, default: false }
 })
-defineEmits(['close', 'toggle-hide'])
+defineEmits(['close', 'toggle-hide', 'history'])
 </script>
 
 <style lang="scss" scoped>
@@ -65,12 +74,25 @@ defineEmits(['close', 'toggle-hide'])
 		box-shadow: 0 12rpx 40rpx rgba(0, 0, 0, 0.2);
 	}
 
-	.guide-title {
+	.guide-head {
+		position: relative;
 		flex-shrink: 0;
+	}
+
+	.guide-title {
+		display: block;
 		font-size: 34rpx;
 		font-weight: 700;
 		color: #202124;
 		text-align: center;
+	}
+
+	.guide-history {
+		position: absolute;
+		right: -6rpx;
+		top: 50%;
+		transform: translateY(-50%);
+		padding: 4rpx;
 	}
 
 	.guide-body {

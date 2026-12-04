@@ -1,6 +1,10 @@
 // 应用版本号：随代码发布更新，同时也可作为开发/体验版下的版本来源
 export const APP_VERSION = '1.1.0'
 
+// 是否在发版后自动展示「版本更新」弹窗：本次发版不展示，设为 false 即可；
+// 长按「关于毕节小摊边」查看完整日志不受影响。
+export const SHOW_UPDATE_LOG = false
+
 // 当前版本的更新内容（管理员在发布后首次进入时展示一次）
 export const UPDATE_LOG = [
 	'新增探索功能：瀑布流展示地点',

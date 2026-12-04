@@ -11,7 +11,7 @@
 		@touchcancel.capture="onDragEnd"
 	>
 		<!-- 顶部区域：把手 + 头部（从这里开始拖动总是移动面板） -->
-		<view class="gm-sheet-drag-area" @click="onHeaderClick" @touchstart.capture="onHeaderTouchStart">
+		<view class="gm-sheet-drag-area" @click="onHeaderClick" @touchstart.capture="onHeaderTouchStart" @touchmove.stop="onHeaderMove">
 			<view class="gm-bottom-sheet-handle">
 				<view class="gm-bottom-sheet-bar"></view>
 			</view>
@@ -73,7 +73,10 @@
 	// 本次拖动是否从「把手/头部」开始
 	let fromHeader = false
 	let dragStartY = 0
+	let dragStartX = 0
 	let dragStartHeight = 0
+	// 手势方向锁定：'' 未判定 | 'x' 横向（交给横向滚动，不拖面板）| 'y' 纵向（拖动面板）
+	let dragAxis = ''
 	// 拖动阈值（px）：移动超过阈值才判定为拖动，避免影响点击与内容滚动
 	const DRAG_THRESHOLD = 6
 
@@ -120,7 +123,10 @@
 		dragging = true
 		dragStarted = false
 		fromHeader = false
-		dragStartY = e.touches[0].clientY
+		dragAxis = ''
+		const t = e.touches[0]
+		dragStartY = t.clientY
+		dragStartX = t.clientX
 		dragStartHeight = currentHeight.value
 		getViewportHeight()
 		emit('sheet-touchstart')
@@ -131,9 +137,25 @@
 		fromHeader = true
 	}
 
+	// 顶部拖动区的 touchmove 只拦截至面板，避免手势穿透到底层原生地图（拖动面板带动地图）
+	function onHeaderMove() {}
+
 	function onDragMove(e) {
 		if (!dragging) return
-		const dy = dragStartY - e.touches[0].clientY
+		const t = e.touches[0]
+		const dy = dragStartY - t.clientY
+		const dx = t.clientX - dragStartX
+		// 方向锁定：首次超过阈值时判定方向。横向为主（且不是从把手按下）交给横向 scroll-view 滚动，
+		// 不拖动面板，避免操作按钮横滑时把卡片拖动。
+		if (!dragAxis) {
+			if (Math.max(Math.abs(dx), Math.abs(dy)) < DRAG_THRESHOLD) return
+			if (!fromHeader && Math.abs(dx) >= Math.abs(dy)) {
+				dragAxis = 'x'
+				return
+			}
+			dragAxis = 'y'
+		}
+		if (dragAxis === 'x') return
 		if (expanded.value) {
 			// 已展开到最大：把这一帧交给内容滚动，并重设基准，
 			// 避免之后接管面板时高度从累计位移处跳变。

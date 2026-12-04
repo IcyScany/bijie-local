@@ -403,8 +403,8 @@
 	}
 
 	.level-super {
-		color: #1A73E8;
-		background-color: rgba(26, 115, 232, 0.12);
+		color: #007B8B;
+		background-color: rgba(0, 123, 139, 0.12);
 	}
 
 	.admin-actions {

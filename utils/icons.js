@@ -34,6 +34,10 @@ export const ICONS = {
 	wc: '/static/icons/wc.svg',
 	hotel: '/static/icons/hotel.svg',
 	gasStation: '/static/icons/gas-station.svg',
+	top: '/static/icons/top.svg',
+	casino: '/static/icons/casino.svg',
+	tune: '/static/icons/tune.svg',
+	history: '/static/icons/history.svg',
 	
 	// Tabbar 图标
 	tabLocation: '/static/tabbar/location.svg',

@@ -69,7 +69,10 @@
 
 		<view v-if="user.isAdmin" class="menu">
 			<view class="menu-item" @click="goContributions">
-				<text class="menu-label">我的共创</text>
+				<view class="menu-left">
+					<text class="menu-label">我的共创</text>
+					<view v-if="hasRejectedUnread" class="menu-dot"></view>
+				</view>
 				<text class="menu-arrow">›</text>
 			</view>
 			<view class="menu-item" @click="goContributors">
@@ -78,21 +81,21 @@
 			</view>
 		</view>
 
-		<!-- 关于 -->
-		<view class="contact-entry" @click="openAbout">
-			<view class="contact-entry-main">
-				<text class="contact-entry-title" style="font-weight: 400;">关于「毕节小摊边」</text>
+		<!-- 关于 + 联系开发者（合并为一个卡片，上下排列） -->
+		<view class="contact-group">
+			<view class="contact-entry" @click="openAbout">
+				<view class="contact-entry-main">
+					<text class="contact-entry-title">关于「毕节小摊边」</text>
+				</view>
+				<text class="menu-arrow">›</text>
 			</view>
-			<text class="menu-arrow">›</text>
-		</view>
-
-		<!-- 联系开发者（非超管）：参与共创 / 反馈建议 -->
-		<view v-if="!user.isSuperAdmin" class="contact-entry" @click="openContact">
-			<view class="contact-entry-main">
-				<text class="contact-entry-title">联系开发者</text>
-				<text class="contact-entry-desc">参与共创 | 反馈建议</text>
+			<view v-if="!user.isSuperAdmin" class="contact-entry" @click="openContact">
+				<view class="contact-entry-main">
+					<text class="contact-entry-title">联系开发者</text>
+					<text class="contact-entry-desc">参与共创 | 反馈建议</text>
+				</view>
+				<text class="menu-arrow">›</text>
 			</view>
-			<text class="menu-arrow">›</text>
 		</view>
 
 		<!-- 我的收藏 -->
@@ -124,7 +127,8 @@
 		</view>
 
 		<!-- 关于「毕节小摊边」 -->
-		<place-guide-dialog :visible="showAbout" @close="closeAbout" />
+		<place-guide-dialog :visible="showAbout" show-history @history="onAboutHistory" @close="closeAbout" />
+		<update-log-dialog :visible="showUpdateLog" full @close="showUpdateLog = false" />
 
 		<view v-if="showProfile" class="mask">
 			<view class="profile-card">
@@ -163,6 +167,7 @@
 	import { compressImage, getFileSize, MAX_IMAGE_SIZE, cloudThumb } from '@/utils/image.js'
 	import AppIcon from '@/components/AppIcon.vue'
 	import PlaceGuideDialog from '@/components/PlaceGuideDialog.vue'
+	import UpdateLogDialog from '@/components/UpdateLogDialog.vue'
 
 	const instance = getCurrentInstance()
 
@@ -176,6 +181,9 @@
 
 	// 待审核数量（仅管理员）
 	const pendingCount = ref(0)
+	// 「我的共创」被驳回红点：只提示未读过的驳回，看过即消失
+	const REJECTED_SEEN_KEY = 'contributions_rejected_seen_ts'
+	const hasRejectedUnread = ref(false)
 
 	const favorites = ref([])
 
@@ -200,6 +208,7 @@
 		loadProfile()
 		loadFavorites()
 		loadPendingCount()
+		loadRejectedState()
 	})
 
 	// 加载待审核数量（仅管理员显示）
@@ -217,6 +226,31 @@
 			pendingCount.value = res.total || 0
 		} catch (e) {
 			pendingCount.value = 0
+		}
+	}
+
+	// 我的共创红点：仅当存在「比已看过时间更新」的驳回记录时显示
+	async function loadRejectedState() {
+		if (!getToken()) {
+			hasRejectedUnread.value = false
+			return
+		}
+		try {
+			const res = await spotsObj.listMyContributions(getToken(), {
+				status: 'rejected',
+				sort: 'update',
+				page: 1,
+				pageSize: 1
+			})
+			const item = (res && res.list && res.list[0]) || null
+			const latest = item ? (Number(item.update_date || item.create_date) || 0) : 0
+			let seen = 0
+			try {
+				seen = Number(uni.getStorageSync(REJECTED_SEEN_KEY)) || 0
+			} catch (e) {}
+			hasRejectedUnread.value = latest > seen
+		} catch (e) {
+			hasRejectedUnread.value = false
 		}
 	}
 
@@ -486,6 +520,13 @@
 		showAbout.value = false
 	}
 
+	// 查看更新日志（关于弹窗标题右侧入口触发）
+	const showUpdateLog = ref(false)
+	function onAboutHistory() {
+		showAbout.value = false
+		showUpdateLog.value = true
+	}
+
 	function openContact() {
 		showContact.value = true
 		showQr.value = false
@@ -580,19 +621,28 @@
 	}
 
 	/* 联系管理员入口卡片 */
-	.contact-entry {
-		display: flex;
-		align-items: center;
+	.contact-group {
 		margin-top: $space-md;
-		padding: $space-md $space-lg;
 		background-color: $bg-card;
 		border-radius: $radius-lg;
 		box-shadow: $shadow-card;
-		transition: transform $duration-fast ease;
+		overflow: hidden;
+	}
+
+	.contact-entry {
+		display: flex;
+		align-items: center;
+		padding: $space-md $space-lg;
+		border-bottom: 1rpx solid $border-color;
+		transition: background-color $duration-fast ease;
 
 		&:active {
-			transform: scale(0.99);
+			background-color: $bg-fill;
 		}
+	}
+
+	.contact-entry:last-child {
+		border-bottom: none;
 	}
 
 	.contact-entry-main {
@@ -604,7 +654,7 @@
 
 	.contact-entry-title {
 		font-size: 30rpx;
-		font-weight: 600;
+		font-weight: 500;
 		color: $text-main;
 	}
 
@@ -710,6 +760,15 @@
 		color: #FFFFFF;
 		background-color: #EA4335;
 		border-radius: 16rpx;
+	}
+
+	/* 菜单红点提醒 */
+	.menu-dot {
+		width: 14rpx;
+		height: 14rpx;
+		margin-left: 10rpx;
+		border-radius: 50%;
+		background-color: #EA4335;
 	}
 
 	.menu-arrow {

@@ -80,12 +80,12 @@ $uni-font-size-paragraph:15px;
  * Material Design 3 风格设计令牌
  * ============================================================ */
 
-/* Google Maps 主色 - Google Blue */
-$brand: #1A73E8;
-$brand-deep: #174EA6;
-$brand-light: #4285F4;
-$brand-soft: #E8F0FE;
-$brand-gradient: linear-gradient(0deg, #1A73E8 0%, #1A73E8 100%);
+/* 主题色 - 青（与 tabbar / 设计系统一致） */
+$brand: #007B8B;
+$brand-deep: #006478;
+$brand-light: #2AA3B5;
+$brand-soft: #D3F7FF;
+$brand-gradient: linear-gradient(0deg, #007B8B 0%, #007B8B 100%);
 $brand-shadow: 0 2rpx 4rpx rgba(60, 64, 67, 0.3), 0 2rpx 6rpx 2rpx rgba(60, 64, 67, 0.15);
 
 /* Google 功能色 */

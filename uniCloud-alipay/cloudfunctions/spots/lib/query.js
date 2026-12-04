@@ -146,6 +146,7 @@ async function listMyContributions(token, options = {}) {
 		throw new Error('登录状态失效，请重新登录')
 	}
 	const type = options && options.type
+	const status = options && options.status
 	const p = Math.max(1, parseInt(options && options.page, 10) || 1)
 	const size = Math.min(50, Math.max(1, parseInt(options && options.pageSize, 10) || 50))
 	const where = {
@@ -158,10 +159,16 @@ async function listMyContributions(token, options = {}) {
 	} else if (type === 'image') {
 		where.report_type = 'image'
 	}
+	// 按状态筛选（如统计被驳回的数量）
+	if (status) {
+		where.status = status
+	}
+	// 默认按创建时间倒序；sort=update 时按更新时间倒序（用于取最近一次状态变更）
+	const orderField = (options && options.sort === 'update') ? 'update_date' : 'create_date'
 	const countRes = await db.collection('contributions').where(where).count()
 	const listRes = await db.collection('contributions')
 		.where(where)
-		.orderBy('create_date', 'desc')
+		.orderBy(orderField, 'desc')
 		.skip((p - 1) * size)
 		.limit(size)
 		.get()

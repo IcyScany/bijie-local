@@ -70,13 +70,14 @@
 
 		<place-guide-dialog :visible="showFirstGuide" @close="closeFirstGuide" />
 		<update-log-dialog :visible="showUpdateLog" @close="closeUpdateLog" />
+		<profile-setup-dialog :visible="showProfileSetup" @close="closeProfileSetup" />
 	</view>
 </template>
 
 <script setup>
 	import { ref, computed, watch, nextTick } from 'vue'
 	import { onLoad, onShow, onHide, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app'
-	import { ensureLogin, getToken, isAuthError, relogin, isAdmin } from '@/utils/auth.js'
+	import { ensureLogin, getToken, isAuthError, relogin, isAdmin, getUserInfo } from '@/utils/auth.js'
 	import { getMapCategories } from '@/utils/placeTypes.js'
 	import { distanceMeters } from '@/utils/geo.js'
 	import { useSpotExplorer } from '@/utils/useSpotExplorer.js'
@@ -87,12 +88,18 @@
 	import SpotDetailSheet from './components/SpotDetailSheet.vue'
 	import PlaceGuideDialog from '@/components/PlaceGuideDialog.vue'
 	import UpdateLogDialog from '@/components/UpdateLogDialog.vue'
-	import { APP_VERSION, compareVersion, getRuntimeVersion } from '@/utils/version.js'
+	import ProfileSetupDialog from '@/components/ProfileSetupDialog.vue'
+	import { APP_VERSION, compareVersion, getRuntimeVersion, SHOW_UPDATE_LOG } from '@/utils/version.js'
 
 	// 首次使用小程序时展示一次说明（之后不再展示）
 	const FIRST_GUIDE_KEY = 'guide_first_use_shown'
 	const showFirstGuide = ref(false)
 	let firstGuideChecked = false
+
+	// 首次使用小程序时直接请求微信头像与昵称（仅弹一次）
+	const PROFILE_SETUP_KEY = 'profile_setup_prompted'
+	const showProfileSetup = ref(false)
+	let profileSetupChecked = false
 
 	const spotsObj = uniCloud.importObject('spots', {
 		customUI: true
@@ -488,15 +495,19 @@
 		if (detailVisible.value) {
 			loadComments()
 		}
-		// 首次使用小程序时展示一次说明，之后不再展示
+		// 首次使用：直接请求微信头像与昵称（优先于其他弹窗）
+		maybeShowProfileSetup()
+		// 首次使用说明：若资料弹窗本次要显示则跳过，下次进入再展示
 		if (!firstGuideChecked) {
 			firstGuideChecked = true
-			try {
-				if (!uni.getStorageSync(FIRST_GUIDE_KEY)) {
-					uni.setStorageSync(FIRST_GUIDE_KEY, 1)
-					showFirstGuide.value = true
-				}
-			} catch (e) {}
+			if (!showProfileSetup.value) {
+				try {
+					if (!uni.getStorageSync(FIRST_GUIDE_KEY)) {
+						uni.setStorageSync(FIRST_GUIDE_KEY, 1)
+						showFirstGuide.value = true
+					}
+				} catch (e) {}
+			}
 		}
 		// 管理员：新版本首次进入展示更新日志
 		maybeShowUpdateLog()
@@ -506,11 +517,34 @@
 		showFirstGuide.value = false
 	}
 
+	// 首次使用：若资料仍为默认（未设置头像昵称），直接请求微信头像与昵称
+	function maybeShowProfileSetup() {
+		if (profileSetupChecked) return
+		profileSetupChecked = true
+		try {
+			// 本方案已弹过则不重复（跨新旧版本：老用户没有该标记，未完善时仍会弹一次）
+			if (uni.getStorageSync(PROFILE_SETUP_KEY)) return
+		} catch (e) {}
+		const info = getUserInfo()
+		const name = String(info.nickname || '')
+		if (name && !/^用户.{4}$/.test(name)) return
+		showProfileSetup.value = true
+	}
+
+	function closeProfileSetup() {
+		showProfileSetup.value = false
+		try {
+			uni.setStorageSync(PROFILE_SETUP_KEY, 1)
+		} catch (e) {}
+	}
+
 	// 管理员：版本发布后首次进入展示一次更新日志
 	function maybeShowUpdateLog() {
+		// 本次发版不展示自动更新弹窗（长按「关于」仍可查看完整日志）
+		if (!SHOW_UPDATE_LOG) return
 		if (!isAdmin()) return
-		// 避免与首次使用说明同时弹出
-		if (showFirstGuide.value) return
+		// 避免与首次使用说明/资料弹窗同时弹出
+		if (showFirstGuide.value || showProfileSetup.value) return
 		// 正式版：要求 version.js 的版本与实际应用版本一致，才展示（避免新版本弹旧清单）
 		const runtime = getRuntimeVersion()
 		if (runtime && compareVersion(runtime, APP_VERSION) !== 0) return

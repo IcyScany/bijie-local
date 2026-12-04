@@ -132,7 +132,7 @@
 							<!-- 无评价提示 -->
 							<view v-if="!commentsLoading && !comments.length" style="text-align: center; padding: 40rpx 0;">
 								<text class="gm-text-secondary" style="display: block; margin-bottom: 20rpx;">暂无评论</text>
-								<button v-if="canManage" class="gm-btn gm-btn-outlined" style="width: 100%; height: 72rpx; line-height: 72rpx; font-size: 26rpx; border: 2rpx solid #1A73E8; color: #1A73E8; background-color: transparent;" @click="openComposer">写评价</button>
+								<button v-if="canManage" class="gm-btn gm-btn-outlined" style="width: 100%; height: 72rpx; line-height: 72rpx; font-size: 26rpx; border: 2rpx solid #007B8B; color: #007B8B; background-color: transparent;" @click="openComposer">写评价</button>
 							</view>
 
 							<!-- 加载状态 -->
@@ -159,7 +159,7 @@
 								</view>
 
 								<!-- 写评价按钮 -->
-								<button v-if="canManage" class="gm-btn gm-btn-outlined" style="width: 100%; height: 72rpx; line-height: 72rpx; font-size: 26rpx; border: 2rpx solid #1A73E8; color: #1A73E8; background-color: transparent; margin-top: 20rpx;" @click="openComposer">写评价</button>
+								<button v-if="canManage" class="gm-btn gm-btn-outlined" style="width: 100%; height: 72rpx; line-height: 72rpx; font-size: 26rpx; border: 2rpx solid #007B8B; color: #007B8B; background-color: transparent; margin-top: 20rpx;" @click="openComposer">写评价</button>
 							</view>
 						</view>
 
@@ -297,9 +297,9 @@
 		// 最高：到分类筛选栏下方（与列表一致）
 		const topbarPx = 210 * rpxToPx
 		const maxVh = Math.max(30, ((winH - topbarPx) / winH) * 100)
-		// 最低：露出到操作按钮
-		const minPx = 330 * rpxToPx
-		const minVh = Math.max(16, (minPx / winH) * 100)
+		// 最低：露出到操作按钮（尽量紧凑，收起时占用更少）
+		const minPx = 285 * rpxToPx
+		const minVh = Math.max(14, (minPx / winH) * 100)
 		sheetMax.value = Math.round(maxVh * 10) / 10
 		sheetMin.value = Math.min(Math.round(minVh * 10) / 10, sheetMax.value - 5)
 	}
@@ -648,7 +648,7 @@
 	.feedback-more {
 		margin-top: 16rpx;
 		font-size: 26rpx;
-		color: #1A73E8;
+		color: #007B8B;
 	}
 
 	/* 评分（与列表保持一致） */

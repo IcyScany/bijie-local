@@ -108,6 +108,9 @@
 	const loading = ref(false)
 	const activeType = ref('all')
 
+	// 已查看过的被驳回记录时间点：记录后对应红点消除
+	const REJECTED_SEEN_KEY = 'contributions_rejected_seen_ts'
+
 	// 详情弹窗当前项
 	const detailItem = ref(null)
 	// 详情弹窗关联的提交/地点信息（异步加载）
@@ -266,6 +269,7 @@
 				res = await spotsObj.listMyContributions(getToken(), { type: activeType.value })
 			}
 			list.value = (res && res.list) || []
+			await markRejectedSeen()
 		} catch (e) {
 			list.value = []
 			uni.showToast({
@@ -275,6 +279,24 @@
 		} finally {
 			loading.value = false
 		}
+	}
+
+	// 记录「已查看」的最新一次被驳回（取服务端更新时间），用于消除「我的共创」红点。
+	// 用服务端时间而非本地时间，避免设备时钟偏差导致红点消不掉。
+	async function markRejectedSeen() {
+		try {
+			const res = await spotsObj.listMyContributions(getToken(), {
+				status: 'rejected',
+				sort: 'update',
+				page: 1,
+				pageSize: 1
+			})
+			const item = (res && res.list && res.list[0]) || null
+			const latest = item ? (Number(item.update_date || item.create_date) || 0) : 0
+			if (!latest) return
+			const prev = Number(uni.getStorageSync(REJECTED_SEEN_KEY)) || 0
+			if (latest > prev) uni.setStorageSync(REJECTED_SEEN_KEY, latest)
+		} catch (e) {}
 	}
 
 	function actionText(action) {
@@ -446,7 +468,7 @@
 		font-size: 26rpx;
 		font-weight: 500;
 		color: $brand;
-		background-color: #E8F0FE;
+		background-color: #D3F7FF;
 		border-radius: $radius-pill;
 	}
 
@@ -562,7 +584,7 @@
 
 	.detail-btn-secondary {
 		color: $brand;
-		background-color: #E8F0FE;
+		background-color: #D3F7FF;
 		margin-top: 0;
 	}
 </style>

@@ -691,7 +691,7 @@
 
 	.input:focus,
 	.textarea:focus {
-		border-color: #1A73E8;
+		border-color: #007B8B;
 	}
 
 	/* 地图选点 */
@@ -702,8 +702,8 @@
 		height: 72rpx;
 		font-size: 28rpx;
 		font-weight: 500;
-		color: #1A73E8;
-		background-color: #E8F0FE;
+		color: #007B8B;
+		background-color: #D3F7FF;
 		border-radius: 10rpx;
 		transition: opacity 0.2s ease;
 
@@ -731,7 +731,7 @@
 		padding: 8rpx 20rpx;
 		font-size: 24rpx;
 		color: $brand;
-		background-color: #E8F0FE;
+		background-color: #D3F7FF;
 		border-radius: $radius-pill;
 	}
 
@@ -820,9 +820,9 @@
 		font-size: 30rpx;
 		font-weight: 600;
 		color: #FFFFFF;
-		background-color: #1A73E8;
+		background-color: #007B8B;
 		border-radius: 100rpx;
-		box-shadow: 0 4rpx 12rpx rgba(26, 115, 232, 0.2);
+		box-shadow: 0 4rpx 12rpx rgba(0, 123, 139, 0.2);
 		transition: opacity 0.2s ease;
 
 		&:active {
@@ -918,7 +918,7 @@
 	}
 
 	.spot-option-active {
-		background-color: #E8F0FE;
+		background-color: #D3F7FF;
 	}
 
 	.spot-option-name {

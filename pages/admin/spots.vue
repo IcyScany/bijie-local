@@ -914,7 +914,7 @@
 		padding: 8rpx 20rpx;
 		font-size: 24rpx;
 		color: $brand;
-		background-color: #E8F0FE;
+		background-color: #D3F7FF;
 		border-radius: $radius-pill;
 	}
 

@@ -19,6 +19,39 @@
 			@regionchange="onRegionChange"
 		></map>
 
+		<!-- 常显标签层：十六番风格「图标 + 名称 + 箭头」气泡，带指向圆点的尾巴，点击进入详情 -->
+		<view
+			v-if="labelItems.length"
+			class="gm-label-layer"
+			:style="{ height: mapHeightVh + 'vh' }"
+		>
+			<view
+				v-for="lb in labelItems"
+				:key="'lb-' + lb.id"
+				class="gm-label-bubble"
+				:class="{ 'gm-label-bubble-selected': lb.selected }"
+				:style="{ left: lb.lx + 'px', top: lb.ly + 'px', width: lb.lw + 'px', height: lb.lh + 'px' }"
+				@click.stop="onLabelTap(lb.id)"
+			>
+				<view
+					class="gm-label-tail"
+					:class="'gm-label-tail-' + lb.tail"
+					:style="lb.tailStyle"
+				></view>
+				<view class="gm-label-badge" :style="{ backgroundColor: lb.selected ? 'rgba(255,255,255,0.28)' : lb.color }">
+					<app-icon
+						:icon="lb.icon"
+						:width="24"
+						:height="24"
+						color="inherit"
+						:custom-style="{ display: 'block', filter: 'brightness(0) invert(1)' }"
+					/>
+				</view>
+				<text class="gm-label-name">{{ lb.text }}</text>
+				<view class="gm-label-chevron"></view>
+			</view>
+		</view>
+
 		<!-- 底部列表面板 -->
 		<DragSheet
 			:visible="!hideSheet"
@@ -67,7 +100,8 @@
 				<text style="font-size: 56rpx; opacity: 0.3; margin-bottom: 24rpx;">📭</text>
 				<text class="gm-empty-title">暂无地点</text>
 			</view>
-			<scroll-view v-else style="flex: 1; height: 0; min-height: 0;" :scroll-y="sheetExpanded" :lower-threshold="80" 			@scrolltolower="emit('loadmore')" @scroll="onSheetScroll" @touchstart="onSheetTouchStart" @touchend="onSheetTouchEnd" @touchcancel="onSheetTouchEnd">
+			<scroll-view v-else style="flex: 1; height: 0; min-height: 0;" :scroll-y="sheetExpanded" :scroll-into-view="listScrollIntoView" scroll-with-animation :lower-threshold="80" @scrolltolower="emit('loadmore')" @scroll="onSheetScroll" @touchstart="onSheetTouchStart" @touchend="onSheetTouchEnd" @touchcancel="onSheetTouchEnd">
+				<view id="mapListTop"></view>
 				<view class="gm-place-list">
 					<view
 						v-for="(spot, index) in list"
@@ -135,6 +169,10 @@
 					</view>
 				</view>
 			</scroll-view>
+
+			<view v-if="listScrolled && sheetExpanded" class="gm-back-top" @click.stop="scrollListToTop">
+				<app-icon icon="top" :width="32" :height="32" color="inherit" :custom-style="{ display: 'block', filter: 'brightness(0) opacity(0.65)' }" />
+			</view>
 		</DragSheet>
 
 		<!-- 回到我的位置：跟随面板上移，最高停在 80vh，之后被面板遮住 -->
@@ -155,6 +193,7 @@
 	import { distanceMeters, formatDistance } from '@/utils/geo.js'
 	import AppLoading from '@/components/AppLoading.vue'
 	import AppIcon from '@/components/AppIcon.vue'
+	import { useMapLabels, LABEL_MIN_SCALE } from './useMapLabels.js'
 	import DragSheet from '@/components/DragSheet.vue'
 
 	const props = defineProps({
@@ -329,9 +368,13 @@
 	const sheetTouching = ref(false)
 	function onSheetTouchStart() {
 		sheetTouching.value = true
+		// 拖动面板会改变地图高度，先隐藏标签，避免拖动过程中标签与圆点错位
+		clearLabels()
 	}
 	function onSheetTouchEnd() {
 		sheetTouching.value = false
+		// 高度稳定后重算（多试几次，等地图尺寸更新后 getRegion 才是新值）
+		scheduleWithRetry()
 	}
 
 	// 卡片是否正在滚动：scroll-view 的 @scroll 是自身触发的，比触摸事件更可靠。
@@ -339,15 +382,28 @@
 	const sheetScrolling = ref(false)
 	// 列表内容是否已滚到顶部（决定向下拖动是滚动列表还是收起面板）
 	const listAtTop = ref(true)
+	// 列表回到顶部
+	const listScrolled = ref(false)
+	const listScrollIntoView = ref('')
 	let scrollTimer = null
 	function onSheetScroll(e) {
 		const top = (e && e.detail && Number(e.detail.scrollTop)) || 0
 		listAtTop.value = top <= 1
+		listScrolled.value = top > 300
+		if (!sheetScrolling.value) clearLabels()
 		sheetScrolling.value = true
 		if (scrollTimer) clearTimeout(scrollTimer)
 		scrollTimer = setTimeout(() => {
 			sheetScrolling.value = false
+			scheduleWithRetry()
 		}, 200)
+	}
+
+	function scrollListToTop() {
+		listScrollIntoView.value = ''
+		nextTick(() => {
+			listScrollIntoView.value = 'mapListTop'
+		})
 	}
 
 	// 地图高度（vh）：保证地图底部 = 当前底层面板的顶部（两者不重叠）。
@@ -355,14 +411,24 @@
 	// - 搜索打开：铺满（地图锁死）
 	// - 否则：按列表高度收缩
 	const mapHeightVh = computed(() => {
-		if (props.detailActive) return 100 - props.detailHeight
+		if (props.detailActive) {
+			// 详情打开时地图只做轻度收缩，并延伸到固定详情面板下方（面板会盖住地图下部）。
+			// 这样选中标记落在可见区域靠下（面板正上方），避免地图整体上移过多。
+			const visible = 100 - Number(props.detailHeight || 0)
+			return Math.min(100, Math.max(20, visible * 1.7))
+		}
 		if (props.searchActive) return 100
 		return 100 - bottomSheetHeight.value
 	})
 
-	// 地图手势是否可用：地图与卡片物理不重叠，卡片触摸落不到地图上，
-	// 所以地图可以一直开着（拖动跟手、快划即时响应）。仅搜索时锁死。
-	const interactive = computed(() => !props.searchActive)
+	// 地图手势是否可用：搜索时锁死；触摸/拖动底部面板（含详情面板）时也临时关闭，
+	// 避免详情面板覆盖在地图上时，拖动其顶部把手带动地图平移。
+	const interactive = computed(() =>
+		!props.searchActive &&
+		!props.externalTouching &&
+		!sheetTouching.value &&
+		!sheetScrolling.value
+	)
 
 	// 点击标记时会连带触发地图 tap，记录时间避免刚选中就被关闭
 	let markerTappedAt = 0
@@ -370,6 +436,13 @@
 	function onMarkerTap(e) {
 		markerTappedAt = Date.now()
 		emit('select', e.detail.markerId, 'map')
+	}
+
+	// 点击常显标签气泡 → 打开该地点详情
+	function onLabelTap(id) {
+		if (id == null) return
+		markerTappedAt = Date.now()
+		emit('select', id, 'map')
 	}
 
 	// 点击地图空白处：
@@ -392,10 +465,6 @@
 		return (40 * 360) / (256 * Math.pow(2, s))
 	}
 
-	// 放大到该缩放级别后，代表点才附带名称
-	const CLUSTER_MAX_SCALE = 15
-	// 标签网格比图标网格更粗的倍数：越大标签越稀疏
-	const LABEL_GRID_FACTOR = 3
 
 	// marker 到用户位置的距离（米）
 	function markerDistance(m) {
@@ -471,24 +540,55 @@
 		}
 	}
 
+	// 生成圆点 marker
+	function dotMarker(m, size, zIndex) {
+		return {
+			id: m.id,
+			longitude: m.longitude,
+			latitude: m.latitude,
+			type: m.type,
+			iconPath: `/static/markers/dot_${m.type || 'other'}.png`,
+			width: size,
+			height: size,
+			zIndex,
+			anchor: {
+				x: 0.5,
+				y: 0.5
+			}
+		}
+	}
+
 	const displayMarkers = computed(() => {
 		const list = props.markers || []
 		const scale = currentScale.value
-		// 放大到该阈值后，代表点才附带名称
-		const showLabel = scale >= CLUSTER_MAX_SCALE
+		// 达到标签阈值后进入「纯圆点」模式：不再显示大头针，全部使用小圆点，
+		// 名称由地图上方的「常显标签层」绘制，形成「圆点 + 引线 + 名称」的样式。
+		if (scale >= LABEL_MIN_SCALE) {
+			return list.map((m) => {
+				if (!m) return m
+				// 选中地点：从圆点切换为完整图标（大头针），并用原生 callout 显示名称
+				//（覆盖层不再为它画气泡），这样打开详情后即使覆盖层隐藏也能看到名称标签。
+				if (m.selected) {
+					const copy = Object.assign({}, m, {
+						zIndex: 1000
+					})
+					delete copy.label
+					if (m.title) {
+						copy.callout = nameCallout(m.title)
+					}
+					return copy
+				}
+				return dotMarker(m, 14, 0)
+			})
+		}
 		// 图标：按网格分组，每格只保留一个「代表点」为完整图标，其余为圆点。
 		// 放大 → 网格变细 → 完整图标逐渐增多，直到最大级别。
 		const step = gridStep(scale)
 		const repIndexes = pickGridRepresentatives(list, step)
-		// 标签：用更粗的网格（比图标更稀疏），且只在完整图标（代表点）上再抽一层
-		let labelIndexes = null
-		if (showLabel) {
-			const iconRepIndexes = Object.keys(repIndexes).map(Number)
-			labelIndexes = pickGridRepresentatives(list, step * LABEL_GRID_FACTOR, iconRepIndexes)
-		}
+		// 名称标签改由地图上方的「常显标签层」绘制（见 useMapLabels），此处不再生成原生 callout
 		return list.map((m, i) => {
 			if (!m) return m
-			// 选中地点：无论是否达到阈值，都显示完整图标 + 名称
+			// 选中地点：未进入标签模式时，显示完整图标 + 名称
 			if (m.selected) {
 				const copy = Object.assign({}, m, {
 					zIndex: 1000
@@ -500,34 +600,16 @@
 				return copy
 			}
 			if (repIndexes[i]) {
-				// 代表点：完整图标（放大到阈值后附带名称）
+				// 代表点：完整图标
 				const copy = Object.assign({}, m, {
 					zIndex: 999
 				})
 				delete copy.callout
 				delete copy.label
-				if (labelIndexes && labelIndexes[i] && m.title) {
-					// 用常显气泡展示地点名称：气泡绘制在 marker 图层之上，
-					// 避免被相邻 marker 遮挡（marker.label 会随 markers 数组顺序被压盖）
-					copy.callout = nameCallout(m.title)
-				}
 				return copy
 			}
 			// 非代表点：圆点
-			return {
-				id: m.id,
-				longitude: m.longitude,
-				latitude: m.latitude,
-				type: m.type,
-				iconPath: `/static/markers/dot_${m.type || 'other'}.png`,
-				width: 12,
-				height: 12,
-				zIndex: 0,
-				anchor: {
-					x: 0.5,
-					y: 0.5
-				}
-			}
+			return dotMarker(m, 12, 0)
 		})
 	})
 
@@ -536,12 +618,28 @@
 		if (Number.isFinite(v)) currentScale.value = v
 	})
 
+	// 常显标签层（投影 + 避让）逻辑见 useMapLabels
+	const { labelItems, clearLabels, scheduleUpdateLabels, scheduleWithRetry } = useMapLabels({
+		getMarkers: () => props.markers,
+		getScale: () => currentScale.value,
+		getMapHeightVh: () => mapHeightVh.value,
+		isSearchActive: () => props.searchActive,
+		isDetailActive: () => props.detailActive,
+		isSheetTouching: () => sheetTouching.value,
+		isSheetScrolling: () => sheetScrolling.value,
+		getMapContext: () => {
+			if (!instance) return null
+			return uni.createMapContext('localMap', instance.proxy)
+		}
+	})
+
 	function onRegionChange(e) {
 		const detail = e && e.detail
 		const type = detail && detail.type
 		// 开始拖动/缩放地图 → 自动收起面板
 		// （手指落在卡片上时会关闭地图手势，这里的 begin 只可能来自真正的地图操作）
 		if (type === 'begin') {
+			clearLabels()
 			const interacting = sheetTouching.value || props.externalTouching || sheetScrolling.value
 			if (!interacting && bottomSheetHeight.value > sheetRange.value.min + 0.5) {
 				bottomSheetHeight.value = sheetRange.value.min
@@ -553,6 +651,7 @@
 		const s = detail && Number(detail.scale)
 		if (Number.isFinite(s) && s > 0) {
 			currentScale.value = s
+			scheduleUpdateLabels()
 			return
 		}
 		// 兜底：从 MapContext 读取当前缩放级别
@@ -561,6 +660,7 @@
 			success: (res) => {
 				const v = res && Number(res.scale)
 				if (Number.isFinite(v) && v > 0) currentScale.value = v
+				scheduleUpdateLabels()
 			}
 		})
 	}
@@ -645,6 +745,131 @@
 		overflow: hidden;
 	}
 
+	/* 常显标签层：不拦截地图手势 */
+	.gm-label-layer {
+		position: absolute;
+		left: 0;
+		top: 0;
+		width: 100%;
+		z-index: 2;
+		pointer-events: none;
+		overflow: hidden;
+	}
+
+	.gm-label-bubble {
+		position: absolute;
+		box-sizing: border-box;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0 5px;
+		background-color: #FFFFFF;
+		color: #202124;
+		border-radius: 9px;
+		box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+		pointer-events: auto;
+	}
+
+	.gm-label-bubble-selected {
+		background-color: #007B8B;
+		color: #FFFFFF;
+		box-shadow: 0 3px 8px rgba(0, 123, 139, 0.45);
+	}
+
+	.gm-label-badge {
+		width: 16px;
+		height: 16px;
+		border-radius: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		margin-right: 3px;
+	}
+
+	.gm-label-name {
+		display: block;
+		flex: 0 1 auto;
+		min-width: 0;
+		font-size: 12px;
+		line-height: 1;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.gm-label-chevron {
+		box-sizing: border-box;
+		width: 6px;
+		height: 6px;
+		border-top: 1.5px solid #9AA0A6;
+		border-right: 1.5px solid #9AA0A6;
+		transform: rotate(45deg);
+		flex-shrink: 0;
+		margin-left: 1px;
+	}
+
+	.gm-label-bubble-selected .gm-label-chevron {
+		border-color: #FFFFFF;
+	}
+
+	.gm-label-tail {
+		position: absolute;
+		width: 0;
+		height: 0;
+		border-style: solid;
+	}
+
+	.gm-label-tail-left,
+	.gm-label-tail-right {
+		transform: translateY(-50%);
+	}
+
+	.gm-label-tail-top,
+	.gm-label-tail-bottom {
+		transform: translateX(-50%);
+	}
+
+	.gm-label-tail-left {
+		left: -8px;
+		border-width: 6px 8px 6px 0;
+		border-color: transparent #FFFFFF transparent transparent;
+	}
+
+	.gm-label-tail-right {
+		right: -8px;
+		border-width: 6px 0 6px 8px;
+		border-color: transparent transparent transparent #FFFFFF;
+	}
+
+	.gm-label-tail-top {
+		top: -8px;
+		border-width: 0 6px 8px 6px;
+		border-color: transparent transparent #FFFFFF transparent;
+	}
+
+	.gm-label-tail-bottom {
+		bottom: -8px;
+		border-width: 8px 6px 0 6px;
+		border-color: #FFFFFF transparent transparent transparent;
+	}
+
+	.gm-label-bubble-selected .gm-label-tail-left {
+		border-right-color: #007B8B;
+	}
+
+	.gm-label-bubble-selected .gm-label-tail-right {
+		border-left-color: #007B8B;
+	}
+
+	.gm-label-bubble-selected .gm-label-tail-top {
+		border-bottom-color: #007B8B;
+	}
+
+	.gm-label-bubble-selected .gm-label-tail-bottom {
+		border-top-color: #007B8B;
+	}
+
 	/* 回到我的位置：白色圆角方块按钮（层级低于面板，便于被面板遮住） */
 	.gm-locate-btn {
 		position: fixed;
@@ -702,7 +927,7 @@
 		margin-left: 12rpx;
 		font-size: 24rpx;
 		font-weight: 600;
-		color: #1A73E8;
+		color: #007B8B;
 	}
 
 	/* 列表标题 + 排序 */
@@ -754,8 +979,8 @@
 
 	.gm-sort-active {
 		color: #FFFFFF;
-		background-color: #1A73E8;
-		border-color: #1A73E8;
+		background-color: #007B8B;
+		border-color: #007B8B;
 	}
 
 	/* 地图列表卡片样式 */
@@ -809,6 +1034,22 @@
 		font-size: 22rpx;
 	}
 
+	/* 列表回到顶部 */
+	.gm-back-top {
+		position: absolute;
+		right: 24rpx;
+		bottom: 32rpx;
+		z-index: 20;
+		width: 72rpx;
+		height: 72rpx;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: 50%;
+		background-color: rgba(255, 255, 255, 0.96);
+		box-shadow: 0 2rpx 10rpx rgba(0, 0, 0, 0.18);
+	}
+
 	.gm-place-rating-num {
 		flex-shrink: 0;
 		font-size: 22rpx;
@@ -857,7 +1098,7 @@
 		width: 42rpx;
 		height: 42rpx;
 		border-radius: 50%;
-		background-color: #1A73E8;
+		background-color: #007B8B;
 		display: flex;
 		align-items: center;
 		justify-content: center;
