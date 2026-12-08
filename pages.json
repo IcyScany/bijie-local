@@ -14,6 +14,13 @@
 			}
 		},
 		{
+			"path": "pages/ai/ai",
+			"style": {
+				"navigationBarTitleText": "AI 助手",
+				"disableScroll": true
+			}
+		},
+		{
 			"path": "pages/admin/review",
 			"style": {
 				"navigationBarTitleText": "审核管理"
@@ -95,6 +102,12 @@
 				"text": "去哪儿",
 				"iconPath": "static/tabbar/discover.png",
 				"selectedIconPath": "static/tabbar/discover-active.png"
+			},
+			{
+				"pagePath": "pages/ai/ai",
+				"text": "AI助手",
+				"iconPath": "static/tabbar/ai.png",
+				"selectedIconPath": "static/tabbar/ai-active.png"
 			},
 			{
 				"pagePath": "pages/mine/mine",

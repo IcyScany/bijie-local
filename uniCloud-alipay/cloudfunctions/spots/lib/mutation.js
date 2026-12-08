@@ -3,11 +3,37 @@
 const db = uniCloud.database()
 const dbCmd = db.command
 const collection = db.collection('spots')
-const { requireAdmin, requireSuperAdmin, isSuperAdmin, resolveContributorName } = require('cloud-auth')
+const { parseToken, requireAdmin, requireSuperAdmin, isSuperAdmin, resolveContributorName } = require('cloud-auth')
 const { TYPE_LIST, REPORT_TYPE_LIST } = require('./constants')
 const { buildUpdateData, normalizeImages } = require('./helpers')
 const { recordContribution, syncSpotContributions, revokeSpotContributions } = require('./contributions')
 const { notifyPendingReview, notifyReviewResult } = require('./notify')
+
+// 本人删除自己被驳回的共创记录（仅本人、仅驳回状态可删）
+async function deleteContribution(id, token) {
+	const payload = parseToken(token)
+	if (!payload) {
+		throw new Error('登录状态失效，请重新登录')
+	}
+	if (!id) {
+		throw new Error('缺少记录ID')
+	}
+	const res = await db.collection('contributions').doc(id).get()
+	const item = (res.data && res.data[0]) || null
+	if (!item) {
+		throw new Error('记录不存在')
+	}
+	if (item.openid !== payload.openid) {
+		throw new Error('只能删除自己的记录')
+	}
+	if (item.status !== 'rejected') {
+		throw new Error('仅已驳回的记录可删除')
+	}
+	await db.collection('contributions').doc(id).remove()
+	return {
+		code: 0
+	}
+}
 
 // 管理员为已通过审核的地点补充图片：生成待审核投稿（审核通过后再合并到目标地点）
 async function addImages(id, images, token) {
@@ -464,6 +490,7 @@ async function publish(id, data = {}, token) {
 
 module.exports = {
 	addImages,
+	deleteContribution,
 	add,
 	update,
 	remove,

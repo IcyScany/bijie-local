@@ -14,5 +14,11 @@ module.exports = {
 	// 审核结果通知订阅消息模板 ID
 	WX_REVIEW_RESULT_TEMPLATE_ID: process.env.WX_REVIEW_RESULT_TEMPLATE_ID || '请填写「审核结果通知」订阅消息模板 ID',
 	TENCENT_MAP_KEY: process.env.TENCENT_MAP_KEY || '请填写腾讯地图 Key',
-	TENCENT_MAP_SK: process.env.TENCENT_MAP_SK || '请填写腾讯地图 SK'
+	TENCENT_MAP_SK: process.env.TENCENT_MAP_SK || '请填写腾讯地图 SK',
+	// DeepSeek 接入
+	DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY || '请填写 DeepSeek API Key',
+	DEEPSEEK_BASE_URL: process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
+	DEEPSEEK_MODEL: process.env.DEEPSEEK_MODEL || 'deepseek-flash',
+	// 每个用户每天 AI 的 token 用量上限（<=0 表示不限制）
+	AI_DAILY_TOKEN_LIMIT: process.env.AI_DAILY_TOKEN_LIMIT || '100000'
 }

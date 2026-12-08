@@ -1,0 +1,53 @@
+{
+	"bsonType": "object",
+	"required": ["openid", "date"],
+	"permission": {
+		"read": false,
+		"create": false,
+		"update": false,
+		"delete": false
+	},
+	"properties": {
+		"_id": {
+			"description": "ID，系统自动生成"
+		},
+		"openid": {
+			"bsonType": "string",
+			"title": "用户 openid"
+		},
+		"date": {
+			"bsonType": "string",
+			"title": "日期",
+			"description": "格式 YYYY-MM-DD（东八区）"
+		},
+		"detail": {
+			"bsonType": "array",
+			"title": "当天详细对话",
+			"description": "最近一次（当天）聊天的逐轮记录：[{ role, content, ts, tokens }]"
+		},
+		"tokens": {
+			"bsonType": "number",
+			"title": "累计 token",
+			"description": "当天 AI 对话累计消耗的 token 数（用于限额）"
+		},
+		"summary": {
+			"bsonType": "string",
+			"title": "历史摘要",
+			"description": "非最近日期归档后，由 AI 按日期生成的摘要"
+		},
+		"create_date": {
+			"bsonType": "timestamp",
+			"title": "创建时间",
+			"forceDefaultValue": {
+				"$env": "now"
+			}
+		},
+		"update_date": {
+			"bsonType": "timestamp",
+			"title": "更新时间",
+			"forceDefaultValue": {
+				"$env": "now"
+			}
+		}
+	}
+}

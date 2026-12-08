@@ -254,12 +254,18 @@
 					applyTarget()
 				}
 			} else if (prefill.mode === 'new') {
-				// 搜索未收录地点后直接新增：回填名称/地址/坐标
+				// 搜索未收录地点后直接新增：回填名称/地址/坐标（也支持 AI 自动填写的 type/remark）
 				reportType.value = 'new'
 				form.value.name = prefill.name || ''
 				form.value.address = prefill.address || ''
 				form.value.longitude = (prefill.longitude === undefined || prefill.longitude === null || prefill.longitude === '') ? '' : String(prefill.longitude)
 				form.value.latitude = (prefill.latitude === undefined || prefill.latitude === null || prefill.latitude === '') ? '' : String(prefill.latitude)
+				if (prefill.type) {
+					form.value.type = prefill.type
+				}
+				if (prefill.remark) {
+					form.value.remark = prefill.remark
+				}
 				// 由搜索直接添加，跳过首次引导以免打断流程
 				guideChecked = true
 			} else {

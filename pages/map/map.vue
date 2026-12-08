@@ -215,7 +215,7 @@
 			longitude: BIJIE_CENTER.longitude,
 			latitude: BIJIE_CENTER.latitude
 		}
-		scale.value = 12
+		scale.value = 16
 	}
 
 	// 告知用户定位不在毕节，并提供一键跳转
@@ -278,9 +278,13 @@
 					latitude: res.latitude,
 					longitude: res.longitude
 				}
-				// 定位不在毕节：不跳转到外地，改为提示并可一键回毕节
+				// 定位不在毕节：自动切换到毕节
 				if (!inBijie(res.latitude, res.longitude)) {
-					promptOffBijie()
+					goToBijie()
+					uni.showToast({
+						title: '已为你切换到毕节',
+						icon: 'none'
+					})
 					return
 				}
 				center.value = {
@@ -322,23 +326,23 @@
 					longitude: res.longitude
 				}
 				if (!inBijie(res.latitude, res.longitude)) {
-					// 定位不在毕节：地图保持在毕节，并提示一次一键跳转
+					// 定位不在毕节：自动切换到毕节
 					if (!centeredToUser.value) {
 						centeredToUser.value = true
 						goToBijie()
-					}
-					if (!offBijiePrompted) {
-						offBijiePrompted = true
-						promptOffBijie()
+						uni.showToast({
+							title: '已为你切换到毕节',
+							icon: 'none'
+						})
 					}
 				} else if (!centeredToUser.value) {
-					// 首次进入时把地图中心定位到用户当前位置
+					// 首次进入时把地图中心定位到用户当前位置（初始缩小视野）
 					centeredToUser.value = true
 					center.value = {
 						longitude: res.longitude,
 						latitude: res.latitude
 					}
-					scale.value = 16
+					scale.value = 14
 				}
 				clearTimeout(timer)
 				finish()

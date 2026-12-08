@@ -50,6 +50,11 @@ module.exports = {
 		return mutation.resubmit(id, data, token)
 	},
 
+	// 本人删除自己被驳回的共创记录
+	async deleteContribution(id, token) {
+		return mutation.deleteContribution(id, token)
+	},
+
 	// 管理员审核：通过 / 驳回（可带原因）/ 撤回驳回
 	async review(id, status, token, reason) {
 		return mutation.review(id, status, token, reason)

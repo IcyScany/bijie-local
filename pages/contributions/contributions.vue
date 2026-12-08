@@ -23,7 +23,10 @@
 					<text class="item-date">{{ formatDate(item.create_date) }}</text>
 					<text class="item-points" :class="'item-points-' + (item.status || 'pending')">{{ pointsText(item) }}</text>
 				</view>
-				<view v-if="item.status === 'rejected'" class="item-resubmit" @click.stop="resubmitFromCard(item)">修改并重新提交</view>
+				<view v-if="item.status === 'rejected'" class="item-actions">
+					<view class="item-resubmit" @click.stop="resubmitFromCard(item)">修改并重新提交</view>
+					<view class="item-delete" @click.stop="removeContribution(item)">删除记录</view>
+				</view>
 			</view>
 			<view class="end">已经到底啦</view>
 		</view>
@@ -213,6 +216,34 @@
 			return
 		}
 		navigateResubmit(spot)
+	}
+
+	// 删除自己被驳回的共创记录
+	function removeContribution(item) {
+		if (!item || !item._id) return
+		uni.showModal({
+			title: '删除记录',
+			content: '确定删除这条被驳回的共创记录吗？删除后不可恢复。',
+			confirmText: '删除',
+			confirmColor: '#EA4335',
+			success: async (r) => {
+				if (!r.confirm) return
+				try {
+					await ensureLogin()
+					await spotsObj.deleteContribution(item._id, getToken())
+					uni.showToast({
+						title: '已删除',
+						icon: 'success'
+					})
+					load()
+				} catch (e) {
+					uni.showToast({
+						title: (e && (e.errMsg || e.message)) || '删除失败',
+						icon: 'none'
+					})
+				}
+			}
+		})
 	}
 
 	// 预览详情图片
@@ -469,6 +500,29 @@
 		font-weight: 500;
 		color: $brand;
 		background-color: #D3F7FF;
+		border-radius: $radius-pill;
+	}
+
+	.item-actions {
+		display: flex;
+		margin-top: 16rpx;
+	}
+
+	.item-actions .item-resubmit {
+		flex: 1;
+		margin-top: 0;
+	}
+
+	.item-delete {
+		flex: 1;
+		margin-left: 12rpx;
+		height: 64rpx;
+		line-height: 64rpx;
+		text-align: center;
+		font-size: 26rpx;
+		font-weight: 500;
+		color: $danger;
+		background-color: $danger-soft;
 		border-radius: $radius-pill;
 	}
 
