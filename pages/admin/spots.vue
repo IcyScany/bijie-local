@@ -104,11 +104,16 @@
 				</view>
 
 				<view class="field">
-					<text class="label">现场图片（可选，最多9张）</text>
+					<text class="label">现场图片（可选，最多9张，可调整顺序，第1张为封面）</text>
 					<view class="image-list">
 						<view v-for="(img, i) in form.images" :key="i" class="image-item">
 							<image class="image-thumb" :src="imgUrl(img)" mode="aspectFill" @click="previewImages(form.images, i)"></image>
+							<text class="image-index">{{ i + 1 }}</text>
 							<text class="image-remove" @click="removeImage(i)">×</text>
+							<view class="image-ops">
+								<text v-if="i > 0" class="image-op prev" @click.stop="moveImage(i, -1)">‹</text>
+								<text v-if="i < form.images.length - 1" class="image-op next" @click.stop="moveImage(i, 1)">›</text>
+							</view>
 						</view>
 						<view v-if="form.images.length < 9" class="image-add" @click="chooseImages">
 							<text class="image-add-icon">+</text>
@@ -459,6 +464,15 @@
 
 	function removeImage(index) {
 		form.value.images.splice(index, 1)
+	}
+
+	// 调整图片顺序（dir: -1 前移，1 后移）
+	function moveImage(index, dir) {
+		const list = form.value.images
+		const target = index + dir
+		if (target < 0 || target >= list.length) return
+		const moved = list.splice(index, 1)[0]
+		list.splice(target, 0, moved)
 	}
 
 	function onTypeChange(e) {
@@ -954,6 +968,55 @@
 		&:active {
 			transform: scale(0.9);
 		}
+	}
+
+	.image-index {
+		position: absolute;
+		top: 6rpx;
+		left: 6rpx;
+		min-width: 32rpx;
+		height: 32rpx;
+		line-height: 32rpx;
+		padding: 0 8rpx;
+		text-align: center;
+		font-size: 20rpx;
+		color: #ffffff;
+		background-color: rgba(0, 0, 0, 0.55);
+		border-radius: 16rpx;
+	}
+
+	.image-ops {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 6rpx;
+		height: 48rpx;
+	}
+
+	.image-op {
+		position: absolute;
+		bottom: 0;
+		width: 48rpx;
+		height: 48rpx;
+		line-height: 44rpx;
+		text-align: center;
+		font-size: 36rpx;
+		color: #ffffff;
+		background-color: rgba(0, 0, 0, 0.55);
+		border-radius: 50%;
+		transition: all $duration-fast ease;
+
+		&:active {
+			transform: scale(0.9);
+		}
+	}
+
+	.image-op.prev {
+		left: 6rpx;
+	}
+
+	.image-op.next {
+		right: 6rpx;
 	}
 
 	.image-add {

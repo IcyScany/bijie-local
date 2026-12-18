@@ -55,7 +55,7 @@
 					<view v-if="item.status === 'pending'" class="action-btn approve" @click="onReview(item, 'approved')">通过</view>
 					<view v-if="item.status === 'pending'" class="action-btn reject" @click="onReview(item, 'rejected')">驳回</view>
 					<view v-if="item.status === 'rejected'" class="action-btn approve" @click="onReview(item, 'pending')">撤回驳回</view>
-					<view class="action-btn delete" @click="onDelete(item)">删除</view>
+					<view v-if="item.status !== 'pending'" class="action-btn delete" @click="onDelete(item)">删除</view>
 				</view>
 			</view>
 		</scroll-view>
@@ -595,6 +595,13 @@
 
 	// 删除地点（二次确认）
 	function onDelete(item) {
+		if (!item || item.status === 'pending') {
+			uni.showToast({
+				title: '待审核中的记录不可删除',
+				icon: 'none'
+			})
+			return
+		}
 		uni.showModal({
 			title: '删除确认',
 			content: '确定删除「' + item.name + '」吗？',

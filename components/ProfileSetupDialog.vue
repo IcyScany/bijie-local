@@ -135,10 +135,19 @@
 		}
 
 		saving.value = true
+		let avatar = ''
+		let size = 0
+		let filePath = ''
+		let ext = ''
+		let cloudPath = ''
+		let uploadRes = null
+		let payload = null
+		let res = null
+		let result = null
+		let prev = null
 		try {
-			let avatar = ''
 			if (avatarChanged.value && avatarUrl.value) {
-				const size = await getFileSize(avatarUrl.value)
+				size = await getFileSize(avatarUrl.value)
 				if (size > MAX_IMAGE_SIZE) {
 					uni.showToast({
 						title: '头像图片不能超过 6MB',
@@ -146,17 +155,17 @@
 					})
 					return
 				}
-				const filePath = await compressImage(avatarUrl.value)
-				const ext = (filePath.split('.').pop() || 'png').split('?')[0]
-				const cloudPath = 'avatars/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext
-				const uploadRes = await uniCloud.uploadFile({
+				filePath = await compressImage(avatarUrl.value)
+				ext = (filePath.split('.').pop() || 'png').split('?')[0]
+				cloudPath = 'avatars/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext
+				uploadRes = await uniCloud.uploadFile({
 					filePath,
 					cloudPath
 				})
 				avatar = uploadRes.fileID
 			}
 
-			const payload = {
+			payload = {
 				action: 'updateProfile',
 				token: getToken(),
 				nickname: name
@@ -165,17 +174,17 @@
 				payload.avatar = avatar
 			}
 
-			const res = await uniCloud.callFunction({
+			res = await uniCloud.callFunction({
 				name: 'user-auth',
 				data: payload
 			})
-			const result = res.result || {}
+			result = res.result || {}
 			if (result.code !== 0) {
 				throw new Error(result.message || '保存失败')
 			}
 
 			// 未更换头像时保留原头像，避免把临时链接写回本地缓存
-			const prev = getUserInfo()
+			prev = getUserInfo()
 			uni.setStorageSync('user_info', {
 				nickname: name,
 				avatar: avatar || prev.avatar || ''

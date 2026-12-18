@@ -33,9 +33,21 @@
 			}
 		},
 		{
+			"path": "pages/admin/export",
+			"style": {
+				"navigationBarTitleText": "地点全览导出"
+			}
+		},
+		{
 			"path": "pages/admin/admins",
 			"style": {
 				"navigationBarTitleText": "权限管理"
+			}
+		},
+		{
+			"path": "pages/admin/dashboard",
+			"style": {
+				"navigationBarTitleText": "数据后台"
 			}
 		},
 		{
@@ -102,12 +114,6 @@
 				"text": "去哪儿",
 				"iconPath": "static/tabbar/discover.png",
 				"selectedIconPath": "static/tabbar/discover-active.png"
-			},
-			{
-				"pagePath": "pages/ai/ai",
-				"text": "AI助手",
-				"iconPath": "static/tabbar/ai.png",
-				"selectedIconPath": "static/tabbar/ai-active.png"
 			},
 			{
 				"pagePath": "pages/mine/mine",

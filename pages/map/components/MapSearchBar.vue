@@ -13,7 +13,10 @@
 					@focus="enterSearch"
 					@confirm="onConfirm"
 				/>
-				<app-icon class="gm-search-trailing" icon="search" color="inherit" width="44rpx" height="44rpx" :custom-style="{ display: 'block', alignSelf: 'center', filter: 'brightness(0.4)' }" />
+				<view v-if="trimmedKeyword" class="gm-search-trailing" @click.stop="clearKeyword">
+					<app-icon icon="cancel" color="inherit" width="44rpx" height="44rpx" :custom-style="{ display: 'block', alignSelf: 'center', filter: 'brightness(0.4)' }" />
+				</view>
+				<app-icon v-else class="gm-search-trailing" icon="search" color="inherit" width="44rpx" height="44rpx" :custom-style="{ display: 'block', alignSelf: 'center', filter: 'brightness(0.4)' }" />
 			</view>
 		</view>
 
@@ -107,7 +110,7 @@
 					v-for="poi in uncollectedResults"
 					:key="poi.key"
 					class="gm-search-row"
-					@click="addUncollected(poi)"
+					@click="previewPoi(poi)"
 				>
 					<view class="gm-search-pin">
 						<view class="gm-search-pin-circle">
@@ -159,7 +162,7 @@
 		}
 	})
 
-	const emit = defineEmits(['update:category', 'update:keyword', 'select-spot', 'search-state', 'add-uncollected'])
+	const emit = defineEmits(['update:category', 'update:keyword', 'select-spot', 'search-state', 'add-uncollected', 'preview-poi'])
 
 	// 搜索历史（本地存储）
 	const SEARCH_HISTORY_KEY = 'map_search_history'
@@ -375,6 +378,14 @@
 		saveHistory(item.name)
 		closeSearch()
 		emit('select-spot', item.spot)
+	}
+
+	// 点击未收录地点：仅在地图上预览该地点（不跳转新增页）
+	function previewPoi(poi) {
+		if (!poi) return
+		saveHistory(trimmedKeyword.value || poi.title || '')
+		closeSearch()
+		emit('preview-poi', poi)
 	}
 
 	// 选择未收录地点：带去新增页（仅管理员）

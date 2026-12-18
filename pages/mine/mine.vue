@@ -79,6 +79,10 @@
 				<text class="menu-label">共创者排行</text>
 				<text class="menu-arrow">›</text>
 			</view>
+			<view v-if="user.isInitialAdmin" class="menu-item" @click="goDashboard">
+				<text class="menu-label">数据后台</text>
+				<text class="menu-arrow">›</text>
+			</view>
 		</view>
 
 		<!-- 关于 + 联系开发者（合并为一个卡片，上下排列） -->
@@ -87,6 +91,7 @@
 				<view class="contact-entry-main">
 					<text class="contact-entry-title">关于「毕节小摊边」</text>
 				</view>
+				<image v-if="user.isAdmin" class="about-ai-icon" src="/static/tabbar/ai-active.png" mode="aspectFit" @click.stop="goAI" />
 				<text class="menu-arrow">›</text>
 			</view>
 			<view v-if="!user.isSuperAdmin" class="contact-entry" @click="openContact">
@@ -401,10 +406,18 @@
 		}
 
 		saving.value = true
+		let avatar = ''
+		let size = 0
+		let filePath = ''
+		let ext = ''
+		let cloudPath = ''
+		let uploadRes = null
+		let payload = null
+		let res = null
+		let result = null
 		try {
-			let avatar = ''
 			if (avatarChanged.value && avatarUrl.value) {
-				const size = await getFileSize(avatarUrl.value)
+				size = await getFileSize(avatarUrl.value)
 				if (size > MAX_IMAGE_SIZE) {
 					uni.showToast({
 						title: '头像图片不能超过 6MB',
@@ -412,17 +425,17 @@
 					})
 					return
 				}
-				const filePath = await compressImage(avatarUrl.value)
-				const ext = (filePath.split('.').pop() || 'png').split('?')[0]
-				const cloudPath = 'avatars/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext
-				const uploadRes = await uniCloud.uploadFile({
+				filePath = await compressImage(avatarUrl.value)
+				ext = (filePath.split('.').pop() || 'png').split('?')[0]
+				cloudPath = 'avatars/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext
+				uploadRes = await uniCloud.uploadFile({
 					filePath,
 					cloudPath
 				})
 				avatar = uploadRes.fileID
 			}
 
-			const payload = {
+			payload = {
 				action: 'updateProfile',
 				token: getToken(),
 				nickname: name
@@ -432,11 +445,11 @@
 				payload.avatar = avatar
 			}
 
-			const res = await uniCloud.callFunction({
+			res = await uniCloud.callFunction({
 				name: 'user-auth',
 				data: payload
 			})
-			const result = res.result || {}
+			result = res.result || {}
 			if (result.code !== 0) {
 				throw new Error(result.message || '保存失败')
 			}
@@ -466,12 +479,11 @@
 	}
 
 	function goReview() {
-		// 点击「审核管理」时顺便请求订阅待审核提醒（订阅消息必须在点击事件里触发）
-		requestReviewSubscribe(() => {
-			uni.navigateTo({
-				url: '/pages/admin/review'
-			})
+		// 先进入审核管理页，再请求订阅待审核提醒
+		uni.navigateTo({
+			url: '/pages/admin/review'
 		})
+		requestReviewSubscribe()
 	}
 
 	function goSpots() {
@@ -489,6 +501,12 @@
 	function goContribute() {
 		uni.navigateTo({
 			url: '/pages/contribute/contribute'
+		})
+	}
+
+	function goDashboard() {
+		uni.navigateTo({
+			url: '/pages/admin/dashboard'
 		})
 	}
 
@@ -514,6 +532,13 @@
 
 	function openAbout() {
 		showAbout.value = true
+	}
+
+	// 进入 AI 助手（仅管理员可见入口）
+	function goAI() {
+		uni.navigateTo({
+			url: '/pages/ai/ai'
+		})
 	}
 
 	function closeAbout() {
@@ -656,6 +681,12 @@
 		font-size: 30rpx;
 		font-weight: 500;
 		color: $text-main;
+	}
+
+	.about-ai-icon {
+		width: 48rpx;
+		height: 48rpx;
+		margin-right: 8rpx;
 	}
 
 	.contact-entry-desc {

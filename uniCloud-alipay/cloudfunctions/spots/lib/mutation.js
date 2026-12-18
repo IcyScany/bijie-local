@@ -201,6 +201,14 @@ async function remove(id, token) {
 		throw new Error('缺少地点ID')
 	}
 	const ids = Array.isArray(id) ? id : [id]
+	// 仅允许删除已完成审核的记录，待审核中的不可删除
+	const pendingRes = await collection.where({
+		_id: dbCmd.in(ids),
+		status: 'pending'
+	}).count()
+	if (pendingRes.total > 0) {
+		throw new Error('待审核中的记录不可删除')
+	}
 	// 删除地点前撤销相关已计分贡献
 	await revokeSpotContributions(ids)
 	const res = await collection.where({

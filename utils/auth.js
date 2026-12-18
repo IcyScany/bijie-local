@@ -2,6 +2,7 @@ const TOKEN_KEY = 'uni_token'
 const OPENID_KEY = 'uni_openid'
 const ADMIN_KEY = 'is_admin'
 const SUPER_KEY = 'is_super_admin'
+const INITIAL_KEY = 'is_initial_admin'
 const USER_KEY = 'user_info'
 
 // token 校验间隔：距上次校验超过该时间则重新向服务端确认有效性
@@ -28,6 +29,7 @@ function readCache() {
 		openid: uni.getStorageSync(OPENID_KEY) || '',
 		isAdmin: !!uni.getStorageSync(ADMIN_KEY),
 		isSuperAdmin: !!uni.getStorageSync(SUPER_KEY),
+		isInitialAdmin: !!uni.getStorageSync(INITIAL_KEY),
 		userInfo: uni.getStorageSync(USER_KEY) || {}
 	}
 }
@@ -38,6 +40,7 @@ function clearAuth() {
 	uni.removeStorageSync(OPENID_KEY)
 	uni.removeStorageSync(ADMIN_KEY)
 	uni.removeStorageSync(SUPER_KEY)
+	uni.removeStorageSync(INITIAL_KEY)
 	uni.removeStorageSync(USER_KEY)
 	lastCheckAt = 0
 }
@@ -82,6 +85,7 @@ function requestLogin() {
 		uni.setStorageSync(OPENID_KEY, data.openid || '')
 		uni.setStorageSync(ADMIN_KEY, !!data.isAdmin)
 		uni.setStorageSync(SUPER_KEY, !!data.isSuperAdmin)
+		uni.setStorageSync(INITIAL_KEY, !!data.isInitialAdmin)
 		uni.setStorageSync(USER_KEY, data.userInfo || {})
 		// 刚登录成功，短期内无需再次校验
 		lastCheckAt = Date.now()
@@ -120,6 +124,7 @@ function verifyToken(token) {
 		uni.setStorageSync(OPENID_KEY, data.openid)
 		uni.setStorageSync(ADMIN_KEY, !!data.isAdmin)
 		uni.setStorageSync(SUPER_KEY, !!data.isSuperAdmin)
+		uni.setStorageSync(INITIAL_KEY, !!data.isInitialAdmin)
 		return true
 	})
 }
@@ -189,6 +194,11 @@ export function isAdmin() {
 // 判断当前用户是否为超级管理员
 export function isSuperAdmin() {
 	return !!uni.getStorageSync(SUPER_KEY)
+}
+
+// 判断当前用户是否为初始管理员（后台数据仅初始管理员可访问）
+export function isInitialAdmin() {
+	return !!uni.getStorageSync(INITIAL_KEY)
 }
 
 // 读取本地缓存的用户信息

@@ -112,6 +112,25 @@ async function requireSuperAdmin(token, options = {}) {
 	return openid
 }
 
+// 判断 openid 是否为初始管理员（admin-whitelist 中 is_initial 为 true，需手动在数据库指定）
+async function isInitialAdmin(openid) {
+	if (!openid) return false
+	const res = await db.collection('admin-whitelist').where({
+		openid,
+		is_initial: true
+	}).limit(1).get()
+	return res.data.length > 0
+}
+
+// 校验初始管理员身份，通过则返回 openid
+async function requireInitialAdmin(token, options = {}) {
+	const openid = await requireAdmin(token, options)
+	if (!(await isInitialAdmin(openid))) {
+		throw new Error(options.message || '仅初始管理员可操作')
+	}
+	return openid
+}
+
 // 按 openid 查询用户记录，不存在返回 null
 async function getUserByOpenid(openid) {
 	const res = await db.collection('users').where({
@@ -140,6 +159,8 @@ module.exports = {
 	getSuperAdminOpenids,
 	isSuperAdmin,
 	requireSuperAdmin,
+	isInitialAdmin,
+	requireInitialAdmin,
 	getUserByOpenid,
 	resolveContributorName
 }

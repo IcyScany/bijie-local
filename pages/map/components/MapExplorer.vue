@@ -8,6 +8,7 @@
 			:latitude="center.latitude"
 			:scale="scale"
 			:markers="displayMarkers"
+			:include-points="fitPoints"
 			:enable-scroll="interactive"
 			:enable-zoom="interactive"
 			:enable-rotate="false"
@@ -175,6 +176,27 @@
 			</view>
 		</DragSheet>
 
+		<!-- 地点全览：位于导出按钮上方 -->
+		<view
+			v-if="showSideButtons"
+			class="gm-overview-btn"
+			:class="{ 'gm-overview-btn-hidden': !showOverviewBtn }"
+			:style="{ bottom: overviewBottom, zIndex: 100 }"
+			@click="emit('overview')"
+		>
+			<app-icon icon="/static/icons/fullscreen.svg" :width="38" :height="38" color="inherit" :custom-style="{ display: 'block' }" />
+		</view>
+
+		<!-- 地点全览导出：位于回到我的位置上方 -->
+		<view
+			v-if="showSideButtons"
+			class="gm-export-btn"
+			:style="{ bottom: exportBottom, zIndex: 100 }"
+			@click="emit('export')"
+		>
+			<app-icon icon="/static/icons/globe.svg" :width="38" :height="38" color="inherit" :custom-style="{ display: 'block' }" />
+		</view>
+
 		<!-- 回到我的位置：跟随面板上移，最高停在 80vh，之后被面板遮住 -->
 		<view
 			v-if="showLocate"
@@ -188,7 +210,7 @@
 </template>
 
 <script setup>
-	import { ref, computed, onMounted, watch, nextTick, getCurrentInstance } from 'vue'
+	import { ref, computed, onMounted, onUnmounted, watch, nextTick, getCurrentInstance } from 'vue'
 	import { getTypeLabel } from '@/utils/placeTypes.js'
 	import { distanceMeters, formatDistance } from '@/utils/geo.js'
 	import AppLoading from '@/components/AppLoading.vue'
@@ -206,6 +228,11 @@
 			default: 13
 		},
 		markers: {
+			type: Array,
+			default: () => []
+		},
+		// 视野包含的点集合（地点全览）
+		fitPoints: {
 			type: Array,
 			default: () => []
 		},
@@ -292,7 +319,7 @@
 		}
 	})
 
-	const emit = defineEmits(['select', 'loadmore', 'update:sortBy', 'update:contributor', 'mapTap', 'locate', 'retry'])
+	const emit = defineEmits(['select', 'loadmore', 'update:sortBy', 'update:contributor', 'mapTap', 'locate', 'overview', 'export', 'retry'])
 
 	// 创建者筛选：选项（首项「全部创建者」）与当前标签
 	const creatorPickerOptions = computed(() => {
@@ -318,13 +345,35 @@
 
 	// 定位按钮位置：跟随面板顶部，最多停在 80vh
 	const locateBottom = computed(() => Math.min(bottomSheetHeight.value + 2, 70) + 'vh')
+	// 导出按钮位于「回到我的位置」按钮上方
+	const exportBottom = computed(() => 'calc(' + locateBottom.value + ' + 88rpx)')
+	// 全览按钮位于导出按钮上方
+	const overviewBottom = computed(() => 'calc(' + locateBottom.value + ' + 176rpx)')
+	// 面板升到较高位置时与「回到我的位置」按钮一致，不再展示导出/全览按钮
+	const showSideButtons = computed(() => props.showLocate && bottomSheetHeight.value < 70)
+	// 全览按钮：地图操作时显示，停止操作超过 3 秒隐藏
+	const showOverviewBtn = ref(true)
+	let overviewHideTimer = null
+	function touchOverview() {
+		showOverviewBtn.value = true
+		if (overviewHideTimer) clearTimeout(overviewHideTimer)
+		overviewHideTimer = setTimeout(() => {
+			overviewHideTimer = null
+			showOverviewBtn.value = false
+		}, 3000)
+	}
 
 	onMounted(() => {
 		measureSheetRange()
-		// 初始仅展示头部；否则保持半屏并收敛到可拖范围
+		// 初始化展示头部；若需保持面板处于最小折叠范围
 		bottomSheetHeight.value = props.defaultCollapsed ?
 			sheetRange.value.min :
 			Math.min(sheetRange.value.max, Math.max(sheetRange.value.min, bottomSheetHeight.value))
+		touchOverview()
+	})
+
+	onUnmounted(() => {
+		if (overviewHideTimer) clearTimeout(overviewHideTimer)
 	})
 
 	// 计算可拖范围：最高不超过「筛选栏下方」
@@ -432,23 +481,32 @@
 
 	// 点击标记时会连带触发地图 tap，记录时间避免刚选中就被关闭
 	let markerTappedAt = 0
+	// 地图手势（拖动/缩放）状态：手势期间及结束后短时间内忽略点击，避免误打开地点详情
+	let mapGesturing = false
+	let gestureSuppressUntil = 0
+	function isGestureSuppressed() {
+		return mapGesturing || Date.now() < gestureSuppressUntil
+	}
 
 	function onMarkerTap(e) {
+		if (isGestureSuppressed()) return
 		markerTappedAt = Date.now()
 		emit('select', e.detail.markerId, 'map')
 	}
 
-	// 点击常显标签气泡 → 打开该地点详情
+	// 点击名称标签：→ 打开该地点详情
 	function onLabelTap(id) {
 		if (id == null) return
+		if (isGestureSuppressed()) return
 		markerTappedAt = Date.now()
 		emit('select', id, 'map')
 	}
 
-	// 点击地图空白处：
-	// - 列表展开时：先把面板收起（地图手势与面板互斥，收起后地图才可操作）
-	// - 其余情况：视为关闭详情弹层
+	// 点击地图空白处
+	// - 列表展开时：先把手面板收起（地图与列表面板互斥，收起后地图才可操作）
+	// - 面板已收起时：作为关闭详情弹窗
 	function onMapTap() {
+		if (isGestureSuppressed()) return
 		if (Date.now() - markerTappedAt < 350) return
 		if (!props.hideSheet && bottomSheetHeight.value > sheetRange.value.min + 0.5) {
 			bottomSheetHeight.value = sheetRange.value.min
@@ -633,12 +691,20 @@
 		}
 	})
 
+	// 全览（include-points）后地图视野变化，等地图稳定后重新计算标签
+	watch(() => props.fitPoints, () => {
+		scheduleWithRetry()
+	})
+
 	function onRegionChange(e) {
+		// 地图操作时显示全览按钮，停止操作 3 秒后隐藏
+		touchOverview()
 		const detail = e && e.detail
 		const type = detail && detail.type
 		// 开始拖动/缩放地图 → 自动收起面板
 		// （手指落在卡片上时会关闭地图手势，这里的 begin 只可能来自真正的地图操作）
 		if (type === 'begin') {
+			mapGesturing = true
 			clearLabels()
 			const interacting = sheetTouching.value || props.externalTouching || sheetScrolling.value
 			if (!interacting && bottomSheetHeight.value > sheetRange.value.min + 0.5) {
@@ -648,6 +714,9 @@
 		}
 		// 仅在地图移动/缩放结束时读取（begin 时 scale 尚未更新）
 		if (type && type !== 'end') return
+		// 手势结束：短时间内忽略点击，避免缩放/拖动结束时误触打开详情
+		mapGesturing = false
+		gestureSuppressUntil = Date.now() + 350
 		const s = detail && Number(detail.scale)
 		if (Number.isFinite(s) && s > 0) {
 			currentScale.value = s
@@ -870,8 +939,10 @@
 		border-top-color: #007B8B;
 	}
 
-	/* 回到我的位置：白色圆角方块按钮（层级低于面板，便于被面板遮住） */
-	.gm-locate-btn {
+	/* 回到我的位置 / 地点全览 / 地点全览导出：白色圆角方块按钮（层级低于面板，便于被面板遮住） */
+	.gm-locate-btn,
+	.gm-overview-btn,
+	.gm-export-btn {
 		position: fixed;
 		right: 24rpx;
 		z-index: 100;
@@ -883,6 +954,19 @@
 		background-color: #FFFFFF;
 		border-radius: 20rpx;
 		box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.18);
+	}
+
+	/* 全览按钮显隐动画 */
+	.gm-overview-btn {
+		opacity: 1;
+		transform: scale(1);
+		transition: opacity $duration-normal ease, transform $duration-normal ease;
+	}
+
+	.gm-overview-btn.gm-overview-btn-hidden {
+		opacity: 0;
+		transform: scale(0.8);
+		pointer-events: none;
 	}
 
 	/* 列表骨架屏：与真实卡片结构一致 */

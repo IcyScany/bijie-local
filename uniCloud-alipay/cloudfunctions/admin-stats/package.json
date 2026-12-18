@@ -1,0 +1,9 @@
+{
+  "name": "admin-stats",
+  "dependencies": {
+    "cloud-auth": "file:../common/cloud-auth"
+  },
+  "extensions": {
+    "uni-cloud-jql": {}
+  }
+}

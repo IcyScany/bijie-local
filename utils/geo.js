@@ -20,6 +20,16 @@ export function distanceMeters(lat1, lng1, lat2, lng2) {
 	return 2 * EARTH_RADIUS * Math.asin(Math.sqrt(a))
 }
 
+// 毕节市中心与判定半径（与地图页定位判定保持一致）
+export const BIJIE_CENTER = { longitude: 105.2844, latitude: 27.2987 }
+export const BIJIE_RADIUS_M = 80000
+
+// 判断坐标是否在毕节市范围内（坐标非法时默认视为在范围内）
+export function isInBijie(lat, lng) {
+	const d = distanceMeters(BIJIE_CENTER.latitude, BIJIE_CENTER.longitude, lat, lng)
+	return d == null ? true : d <= BIJIE_RADIUS_M
+}
+
 // 距离文案：小于 1000 米按米取整，否则按公里保留一位小数
 export function formatDistance(meters, options = {}) {
 	if (meters == null || !Number.isFinite(meters)) return ''

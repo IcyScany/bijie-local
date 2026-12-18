@@ -1,7 +1,7 @@
 'use strict'
 
 const db = uniCloud.database()
-const { createToken, parseToken, isWhitelisted, isSuperAdmin, getUserByOpenid } = require('cloud-auth')
+const { createToken, parseToken, isWhitelisted, isSuperAdmin, isInitialAdmin, getUserByOpenid } = require('cloud-auth')
 const { buildNickname, resolveOpenid } = require('../lib/wechat')
 const { ensureAdmin } = require('../lib/users')
 
@@ -62,6 +62,7 @@ async function login(event) {
 			openid,
 			isAdmin: admin,
 			isSuperAdmin: await isSuperAdmin(openid),
+			isInitialAdmin: await isInitialAdmin(openid),
 			userInfo: {
 				nickname,
 				avatar: user.avatar || ''
@@ -108,6 +109,7 @@ async function check(event) {
 			data: {
 				isAdmin: false,
 				isSuperAdmin: false,
+				isInitialAdmin: false,
 				openid: ''
 			}
 		}
@@ -118,6 +120,7 @@ async function check(event) {
 		data: {
 			isAdmin: admin,
 			isSuperAdmin: await isSuperAdmin(payload.openid),
+			isInitialAdmin: await isInitialAdmin(payload.openid),
 			openid: payload.openid
 		}
 	}
@@ -176,7 +179,8 @@ async function getProfile(event) {
 			contributionPoints,
 			lastContributionDate,
 			isAdmin: admin,
-			isSuperAdmin: await isSuperAdmin(payload.openid)
+			isSuperAdmin: await isSuperAdmin(payload.openid),
+			isInitialAdmin: await isInitialAdmin(payload.openid)
 		}
 	}
 }

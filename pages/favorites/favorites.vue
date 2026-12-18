@@ -146,8 +146,9 @@
 			})
 			return
 		}
+		let res = null
+		let filled = false
 		try {
-			let res
 			try {
 				res = await spotFavObj.toggle(id, getToken())
 			} catch (err) {
@@ -155,10 +156,9 @@
 				await relogin()
 				res = await spotFavObj.toggle(id, getToken())
 			}
-			const filled = !!(res && res.data && res.data.filled)
+			filled = !!(res && res.data && res.data.filled)
 			if (!filled) {
-				const idx = favorites.value.findIndex(s => s._id === id)
-				if (idx !== -1) favorites.value.splice(idx, 1)
+				favorites.value = favorites.value.filter(s => s._id !== id)
 				closeDetail()
 				uni.showToast({
 					title: '已取消收藏',

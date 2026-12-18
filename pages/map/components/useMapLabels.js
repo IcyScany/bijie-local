@@ -9,6 +9,9 @@ const LABEL_H = 26
 // 每个字符的估算宽度（略大于字号 12px，留出字体度量误差，避免文字被省略号截断）
 const LABEL_FONT = 12.2
 const LABEL_GAP = 8
+// 图标模式下 marker 图标（水滴形，锚点 0.5/0.92）的中心偏移与半尺寸（px）
+const ICON_OFFSET_Y = 16
+const ICON_HALF = 15
 // 性能上限：极端密集时只对优先级最高的点布局
 const LABEL_MAX_POINTS = 400
 // 地图移动/缩放结束后的防抖时间（ms）
@@ -95,8 +98,10 @@ export function useMapLabels(opts) {
 			return
 		}
 		const scale = Number(getScale ? getScale() : 0)
+		// scale < LABEL_MIN_SCALE 为图标模式（水滴图标），否则为圆点模式
+		const iconMode = !(scale >= LABEL_MIN_SCALE)
 		const ctx = getMapContext ? getMapContext() : null
-		if (!(scale >= LABEL_MIN_SCALE) || !ctx || typeof ctx.getRegion !== 'function') {
+		if (!ctx || typeof ctx.getRegion !== 'function') {
 			clearLabels()
 			return
 		}
@@ -161,13 +166,19 @@ export function useMapLabels(opts) {
 					// 固定部分 38px，文本按 12.5px/字向上取整，确保不会误触发省略号
 					const lw = Math.min(200, 38 + Math.ceil(d.text.length * LABEL_FONT))
 					const lh = LABEL_H
+					// 图标模式：标记为水滴图标（锚点 0.5/0.92），图标主体位于坐标点上方，
+					// 气泡以图标中心为中心围绕图标展示，而不是以坐标点为中心
+					const offY = iconMode ? ICON_OFFSET_Y : 0
+					const half = iconMode ? ICON_HALF : 0
+					const cx = d.x
+					const cy = d.y - offY
 					// 只保留 4 个「正对」方向（上/下/右/左），上方优先；
-					// 尾巴始终与圆点同轴，避免斜向放置时箭头指偏、气泡与圆点脱节。
+					// 尾巴始终与图标/圆点同轴，避免斜向放置时箭头指偏、气泡与圆点脱节。
 					const cands = [
-						{ lx: d.x - lw / 2, ly: d.y - LABEL_GAP - lh, tail: 'bottom' },
-						{ lx: d.x - lw / 2, ly: d.y + LABEL_GAP, tail: 'top' },
-						{ lx: d.x + LABEL_GAP, ly: d.y - lh / 2, tail: 'left' },
-						{ lx: d.x - LABEL_GAP - lw, ly: d.y - lh / 2, tail: 'right' }
+						{ lx: cx - lw / 2, ly: cy - half - LABEL_GAP - lh, tail: 'bottom' },
+						{ lx: cx - lw / 2, ly: cy + half + LABEL_GAP, tail: 'top' },
+						{ lx: cx + half + LABEL_GAP, ly: cy - lh / 2, tail: 'left' },
+						{ lx: cx - half - LABEL_GAP - lw, ly: cy - lh / 2, tail: 'right' }
 					]
 					let chosen = null
 					for (let k = 0; k < cands.length; k++) {
@@ -188,9 +199,9 @@ export function useMapLabels(opts) {
 					const tail = chosen.c.tail
 					let tailOffset
 					if (tail === 'left' || tail === 'right') {
-						tailOffset = Math.max(8, Math.min(lh - 8, Math.round(d.y - chosen.c.ly)))
+						tailOffset = Math.max(8, Math.min(lh - 8, Math.round(cy - chosen.c.ly)))
 					} else {
-						tailOffset = Math.max(8, Math.min(lw - 8, Math.round(d.x - chosen.c.lx)))
+						tailOffset = Math.max(8, Math.min(lw - 8, Math.round(cx - chosen.c.lx)))
 					}
 					// 尾巴定位：横向尾巴用 top，纵向尾巴用 left
 					const tailStyle = (tail === 'left' || tail === 'right')

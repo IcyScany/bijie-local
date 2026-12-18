@@ -126,7 +126,7 @@
 <script setup>
 	import { ref, computed } from 'vue'
 	import { onLoad, onShow } from '@dcloudio/uni-app'
-	import { getToken, isAdmin } from '@/utils/auth.js'
+	import { isAdmin } from '@/utils/auth.js'
 	import { resolveCloudFiles } from '@/utils/cloudFile.js'
 	import { PLACE_TYPES, getTypeLabel } from '@/utils/placeTypes.js'
 	import { compressImage, filterOversizeImages, cloudThumb } from '@/utils/image.js'
@@ -524,13 +524,12 @@
 				})
 				return
 			}
-			const target = spots.value[targetIndex.value]
-			payload.name = target.name
-			payload.type = target.type
-			payload.address = target.address
-			payload.longitude = target.longitude
-			payload.latitude = target.latitude
-			payload.target_id = target._id
+			payload.name = spots.value[targetIndex.value].name
+			payload.type = spots.value[targetIndex.value].type
+			payload.address = spots.value[targetIndex.value].address
+			payload.longitude = spots.value[targetIndex.value].longitude
+			payload.latitude = spots.value[targetIndex.value].latitude
+			payload.target_id = spots.value[targetIndex.value]._id
 			payload.report_reason = form.value.report_reason
 		} else {
 			// 补充图片：编辑被驳回的补充图片记录
@@ -547,11 +546,12 @@
 		// 请求「审核结果通知」订阅（不阻塞提交）
 		requestResultSubscribe()
 		submitting.value = true
+		const token = uni.getStorageSync('uni_token') || ''
 		try {
 			if (editId.value) {
-				await spotsObj.resubmit(editId.value, payload, getToken())
+				await spotsObj.resubmit(editId.value, payload, token)
 			} else {
-				await spotsObj.submit(payload, getToken())
+				await spotsObj.submit(payload, token)
 			}
 			uni.showToast({
 				title: editId.value ? '已重新提交，等待审核' : '已提交，等待审核',

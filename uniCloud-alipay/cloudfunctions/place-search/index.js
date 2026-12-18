@@ -61,7 +61,7 @@ exports.main = async (event) => {
 	}
 
 	const keyword = String(event.keyword || '').trim()
-	const region = String(event.region || '毕节').trim()
+	const region = String(event.region || '').trim()
 	const page = Math.max(1, parseInt(event.page, 10) || 1)
 	const pageSize = Math.min(20, Math.max(1, parseInt(event.pageSize, 10) || 10))
 
@@ -80,27 +80,46 @@ exports.main = async (event) => {
 		}
 	}
 
+	// 搜索范围：指定 region 时只用该范围；否则依次 七星关区 → 毕节 → 贵州
+	const regions = region ? [region] : ['七星关区', '毕节', '贵州']
 	const path = '/ws/place/v1/search'
-	const params = {
-		keyword,
-		boundary: 'region(' + region + ',0)',
-		page_index: page,
-		page_size: pageSize,
-		key: TENCENT_MAP_KEY
+	let data = null
+	for (const r of regions) {
+		const params = {
+			keyword,
+			boundary: 'region(' + r + ',0)',
+			page_index: page,
+			page_size: pageSize,
+			key: TENCENT_MAP_KEY
+		}
+		if (TENCENT_MAP_SK) {
+			params.sig = buildSig(path, params, TENCENT_MAP_SK)
+		}
+		try {
+			const res = await uniCloud.httpclient.request('https://apis.map.qq.com' + path, {
+				method: 'GET',
+				data: params,
+				dataType: 'json',
+				timeout: 10000
+			})
+			const d = res.data || {}
+			if (d.status === 0 && Array.isArray(d.data) && d.data.length) {
+				data = d
+				break
+			}
+			if (!data) {
+				data = d
+			}
+		} catch (e) {}
 	}
 
-	if (TENCENT_MAP_SK) {
-		params.sig = buildSig(path, params, TENCENT_MAP_SK)
+	if (!data) {
+		return {
+			list: [],
+			total: 0,
+			error: '搜索失败'
+		}
 	}
-
-	const res = await uniCloud.httpclient.request('https://apis.map.qq.com' + path, {
-		method: 'GET',
-		data: params,
-		dataType: 'json',
-		timeout: 10000
-	})
-
-	const data = res.data || {}
 	if (data.status !== 0) {
 		return {
 			list: [],

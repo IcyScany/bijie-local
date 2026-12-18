@@ -112,8 +112,9 @@
 
 <script setup>
 	import { ref, nextTick } from 'vue'
+	import { onLoad } from '@dcloudio/uni-app'
 	import { getTypeLabel, getTypeColor, getTypeBg } from '@/utils/placeTypes.js'
-	import { ensureLogin, getToken, isAdmin } from '@/utils/auth.js'
+	import { ensureLogin, getToken, isAdmin, refreshAuthFlags } from '@/utils/auth.js'
 
 	const aiObj = uniCloud.importObject('ai', {
 		customUI: true
@@ -121,7 +122,7 @@
 
 	const examples = [
 		'介绍一下「毕节小摊边」',
-		'毕节有什么好吃的烙锅推荐？',
+		'毕节有什么好吃的推荐？',
 		'附近哪里可以看花、逛公园？',
 		'民族中学门口有家烤豆干很好吃'
 	]
@@ -346,6 +347,25 @@
 		})
 	}
 
+	// 仅管理员可进入 AI 助手：非管理员直接无提示返回首页
+	onLoad(async () => {
+		if (!isAdmin()) {
+			uni.switchTab({
+				url: '/pages/map/map'
+			})
+			return
+		}
+		// 本地看似管理员，再向服务端复核，防止缓存误判
+		try {
+			await ensureLogin()
+			await refreshAuthFlags().catch(() => {})
+		} catch (e) {}
+		if (!isAdmin()) {
+			uni.switchTab({
+				url: '/pages/map/map'
+			})
+		}
+	})
 </script>
 
 <style lang="scss">

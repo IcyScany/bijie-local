@@ -57,6 +57,7 @@
 	import { ref, getCurrentInstance, nextTick } from 'vue'
 	import { onLoad } from '@dcloudio/uni-app'
 	import AppIcon from '@/components/AppIcon.vue'
+	import { formatAddress } from '@/utils/address.js'
 
 	const instance = getCurrentInstance()
 	const longitude = ref(105.2844)
@@ -75,18 +76,10 @@
 	// 程序主动跳转地图（搜索/点选）期间，抑制 regionchange 触发的反向刷新，避免覆盖结果列表
 	let skipRegionUntil = 0
 
-	// 地址去「省/市」：去掉开头的 xxx省 / xxx自治区 / xxx特别行政区，
-	// 以及其后的 xxx市 / xxx自治州 / xxx地区 / xxx盟，从区/县开始。
-	// 例如「贵州省毕节市七星关区公园路」→「七星关区公园路」。
+	// 地址格式化：去省；毕节市去市级，非毕节保留市级展示
+	// 例如「贵州省毕节市七星关区公园路」→「七星关区公园路」
 	function stripProvinceCity(addr) {
-		const raw = String(addr || '').trim()
-		if (!raw) return ''
-		let s = raw
-		s = s.replace(/^[^省市区县路街号]{1,10}?(省|自治区|特别行政区)/, '')
-		s = s.replace(/^[^省区县路街号]{1,10}?(市|自治州|地区|盟)/, '')
-		s = s.trim()
-		// 去掉后若为空（如地址本身只有省+市），保底返回原值
-		return s || raw
+		return formatAddress(addr)
 	}
 
 	onLoad((query) => {
